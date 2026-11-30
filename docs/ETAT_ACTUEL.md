@@ -1,16 +1,13 @@
 # État actuel
 
-Dernière mise à jour : **30 novembre 2026**, après le déploiement.
+Dernière mise à jour : **30 novembre 2026**, après le déploiement sur le serveur.
 
 ## Où on en est
 
-**La phase 1 (lecture seule) est en ligne sur le serveur d'Arthur.** Le déploiement a été fait par une session
-Claude Code sur ce serveur, à partir de `docs/DEPLOIEMENT.md`. Arthur confirme le 30 novembre 2026 que le
-tableau de bord est accessible et que « tout marche ».
-
-Cette session n'a pas poussé de journal ni de mise à jour de ce fichier : le détail de ce qui a été vérifié en réel
-(webhook reçu ou interrogation seule, signature HMAC essayée ou non, correctifs éventuels) n'est donc pas consigné
-ici. À compléter.
+**La phase 1 (lecture seule) est en ligne** sur le serveur d'Arthur, à l'adresse
+<https://dashboard.arthurjeaugey.com>, depuis le 30 novembre 2026. La connexion par le GitLab de l'école, les
+webhooks (signature HMAC comprise) et le tunnel Cloudflare fonctionnent en réel. Le serveur Discord est organisé
+et reçoit les notifications natives de GitLab. Il reste à montrer l'outil au groupe.
 
 Ce qui existe :
 
@@ -20,7 +17,9 @@ Ce qui existe :
 - **Serveur** : lecture de GitLab (issues, labels, jalons, membres, merge requests, pipelines, commits,
   événements), cache en mémoire, interrogation périodique, réception des webhooks, flux temps réel, connexion
   par OpenID Connect réservée aux membres du projet.
-- **Déploiement** : `Dockerfile`, `docker-compose.yml` avec tunnel Cloudflare, `.env.example` documenté.
+- **Déploiement** : `Dockerfile`, `docker-compose.yml` avec tunnel Cloudflare, `.env.example` documenté. En
+  service sur le serveur d'Arthur dans `~/apps/live-project-dashboard` : conteneurs `app` et `cloudflared`, tunnel
+  Cloudflare dédié (indépendant des autres projets de la machine), port local 8010 (le 8000 y est déjà pris).
 - **Documentation** : `README.md` (essai local et installation), `docs/DISCORD_SETUP.md`.
 
 Captures : `docs/apercu/`. Elles montrent des données d'exemple.
@@ -43,17 +42,32 @@ Captures : `docs/apercu/`. Elles montrent des données d'exemple.
 | Affichage d'un projet vide | relu sur captures, avec des données d'exemple vides |
 | Image Docker | construite et lancée dans le bac à sable, avec un Dockerfile adapté à son réseau |
 
-## Ce qui reste à confirmer
+### En réel, sur le serveur (30 novembre 2026)
 
-D'après Arthur, l'image Docker, le tunnel et la connexion par le GitLab de l'école fonctionnent en réel (le tableau
-de bord est en ligne et il s'y connecte). Restent à confirmer :
+| Vérification | Résultat |
+|---|---|
+| Image Docker construite avec le `Dockerfile` du repo, sans aucune modification | passe ; `app` *healthy*, système de fichiers en lecture seule, sans capacités, utilisateur `carnet` |
+| Lecture du vrai projet avec le token du projet (rôle Reporter, portée `read_api` seule) | passe : aucun 401 ni 403, première synchronisation sans erreur |
+| Tunnel Cloudflare dédié | 4 connexions enregistrées ; `/healthz` et l'interface répondent en HTTPS public, avec HSTS et CSP |
+| Redirection de connexion | vers `gitlab.cri.epita.fr`, adresse de retour `https://dashboard.arthurjeaugey.com/auth/callback`, portée `openid` |
+| Connexion OpenID Connect avec le vrai GitLab | passe : Arthur s'est connecté ; trois connexions et une déconnexion visibles dans les logs, sans erreur |
+| Flux temps réel (SSE) à travers Cloudflare | le flux s'ouvre (200) après chaque connexion, sans erreur dans les logs |
+| Webhook du vrai GitLab avec le *Secret token* (test *Push events*) | reçu, 200, heure du dernier webhook enregistrée |
+| Webhook du vrai GitLab avec le *Secret token* **et** la signature HMAC (`whsec_…`) | reçu, 200 : ce qu'envoie GitLab correspond bien à la convention Standard Webhooks |
+| Webhooks forgés envoyés à l'application en production : sans en-tête, faux token, bon token avec fausse signature | refusés (403 ; raisons `bad_token`, `bad_token`, `bad_signature`) |
+| Reprise après un redémarrage de la machine | Docker démarre au boot et les conteneurs sont en `restart: unless-stopped` ; pas éprouvé par un vrai redémarrage |
+| Serveur Discord : structure créée par le bot (`docs/DISCORD_SETUP.md`), historique des salons gardés intact | passe : 15, 1 et 1 messages conservés ; `#annonces-projet` refuse l'écriture à @everyone et l'autorise au bot |
+| Intégration native GitLab → Discord (« Test settings ») | passe : message d'essai reçu dans `#tableau` |
 
-- **Les webhooks envoyés par le vrai GitLab** : onglet **Projet**, tuile « Synchronisation » ; « Webhook reçu »
-  si oui, « aucun reçu » si le tableau de bord se contente d'interroger GitLab. La signature HMAC n'a été testée
-  que contre la convention Standard Webhooks.
-- **Le refus d'un compte qui n'est pas membre du projet**, avec un vrai compte de l'école.
+## Ce qui n'a pas pu être vérifié
+
+- **Un vrai événement de tâche** reçu par webhook puis affiché en direct : le projet n'a encore aucune issue, et
+  GitLab refuse même d'envoyer le test *Issue events* dans ce cas. La première issue créée le montrera.
 - **Les avatars** : sur le vrai GitLab, ils pointent vers le site de photos de l'école. S'ils ne se chargent pas,
   l'initiale de la personne s'affiche à la place.
+- **La connexion des quatre autres membres**, et le refus d'un vrai compte extérieur au projet (vérifié seulement
+  contre le faux GitLab).
+- **Un vrai redémarrage du serveur.**
 
 ## Constats
 
@@ -64,6 +78,10 @@ de bord est en ligne et il s'y connecte). Restent à confirmer :
    montre donc que les ouvertures, fermetures, commentaires, merge requests et poussées. Le changement de colonne
    est quand même annoncé en direct par l'interface. Le bot aura besoin de la même détection côté serveur.
 3. **Pendant la semaine d'une échéance**, le compte à rebours affiche « cette semaine » plutôt qu'un nombre.
+4. **Sur l'instance de l'école, *Issues events* s'appelle *Work item events*** dans la configuration des webhooks
+   (version récente de GitLab). L'application accepte les deux (`work_item` dans `app/web/hooks.py`).
+5. **Tant qu'aucune issue n'existe, le test *Issue events* échoue côté GitLab** (« Ensure the project has
+   issues ») sans rien envoyer. Le test *Push events* s'appuie sur le dernier commit et fonctionne.
 
 ## Décisions
 
@@ -75,10 +93,15 @@ Détail : `docs/DECISIONS.md`.
 
 ## À faire par un membre
 
-- [ ] Faire essayer le tableau de bord en ligne aux quatre autres membres.
-- [x] Déployer sur le serveur d'Arthur (30 novembre 2026).
-- [ ] Vérifier que le webhook GitLab arrive (onglet **Projet**, tuile « Synchronisation »).
-- [ ] Créer les salons Discord et activer les notifications natives (`docs/DISCORD_SETUP.md`).
+- [ ] Faire essayer le tableau de bord en ligne aux quatre autres membres : chacun se connecte sur
+      <https://dashboard.arthurjeaugey.com> avec son compte de l'école.
+- [x] Déployer sur le serveur d'Arthur (30 novembre, `docs/DEPLOIEMENT.md`).
+- [x] Créer le webhook GitLab et cliquer « Test » (30 novembre, avec signature HMAC).
+- [ ] Phase 2 : le token du projet devra passer à la portée `api`. Le token actuel (`read_api`) expire le
+      31 août 2027.
+- [x] Créer les salons Discord et activer les notifications natives (30 novembre, `docs/DISCORD_SETUP.md`).
+- [ ] Retirer au rôle du bot Discord *Gérer les webhooks* et *Gérer les salons*, accordés seulement pour la mise en
+      place (*Paramètres du serveur → Rôles → Le surveillant*).
 - [ ] Créer dans GitLab les labels `Idée`, `À faire`, `En cours`, les sept labels de domaine et les jalons, ou
       attendre la phase 2.
 
@@ -94,8 +117,8 @@ Les réponses par défaut de la session de cadrage sont appliquées. Restent à 
 
 ## Prochaine étape
 
-Démonstration de la phase 1 au groupe, en ligne. Après validation : **phase 2, les actions**. Le token du
-serveur devra alors passer à la portée `api`.
+Démonstration de la phase 1 au groupe sur <https://dashboard.arthurjeaugey.com> : chaque membre s'y connecte
+avec son compte de l'école. Après validation : **phase 2, les actions**.
 
 1. Module d'écriture unique : prendre une tâche, créer une idée, changer de colonne ; création des labels et
    des jalons manquants après confirmation.

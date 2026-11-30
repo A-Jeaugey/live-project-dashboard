@@ -17,9 +17,10 @@ Autres captures : [tableau](docs/apercu/tableau.jpg), [détail d'une tâche](doc
 
 ## État
 
-**Phase 1 (lecture seule) écrite — 27 novembre 2026.** Tableau, équipe, échéances, santé du projet, détail d'une
-tâche, mise à jour en direct, connexion par le GitLab de l'école. Testée de bout en bout contre un faux GitLab ;
-pas encore déployée ni essayée avec la vraie connexion de l'école. Détail : [`docs/ETAT_ACTUEL.md`](docs/ETAT_ACTUEL.md).
+**Phase 1 (lecture seule) en ligne — 30 novembre 2026**, sur <https://dashboard.arthurjeaugey.com> (connexion
+réservée aux membres du projet). Tableau, équipe, échéances, santé du projet, détail d'une tâche, mise à jour en
+direct, connexion par le GitLab de l'école. Connexion, webhooks et tunnel vérifiés en réel. Détail :
+[`docs/ETAT_ACTUEL.md`](docs/ETAT_ACTUEL.md).
 
 ## Essayer sur son ordinateur
 
@@ -87,7 +88,9 @@ Prérequis : Docker, un domaine géré par Cloudflare, le rôle Maintainer ou Ow
    application*. Redirect URI : `https://<sous-domaine>/auth/callback`. Cocher *Confidential*, et la seule portée
    `openid`.
 3. **Tunnel Cloudflare.** *Zero Trust → Networks → Tunnels* : créer un tunnel de type `cloudflared`, lui donner
-   un nom d'hôte public (le sous-domaine choisi) qui pointe vers `http://app:8000`, copier son jeton.
+   un nom d'hôte public (le sous-domaine choisi) qui pointe vers `http://app:8000`, copier son jeton. Dans
+   l'interface récente, le nom d'hôte s'ajoute par *Add route → Published application*, et le jeton est la partie
+   de la commande d'installation qui commence par `eyJ` (ne pas lancer cette commande : le compose s'en charge).
 4. **Configuration.** Copier `.env.example` vers `.env` et le remplir. Chaque variable y est expliquée.
 5. **Lancement.**
 
@@ -97,12 +100,24 @@ Prérequis : Docker, un domaine géré par Cloudflare, le rôle Maintainer ou Ow
 
 6. **Webhook GitLab** (facultatif mais recommandé : sans lui, l'outil interroge GitLab toutes les 30 secondes).
    *Settings → Webhooks* : URL `https://<sous-domaine>/hooks/gitlab`, le secret choisi dans `.env`, événements
-   *Issues, Merge requests, Comments, Pipelines, Push, Tag push, Milestones*. Cliquer **Test**.
+   *Issues, Merge requests, Comments, Pipelines, Push, Tag push, Milestones*. Sur les versions récentes de
+   GitLab, *Issues events* s'appelle *Work item events*. Cliquer **Test** : tant que le projet n'a aucune issue,
+   le test des issues échoue côté GitLab (« Ensure the project has issues ») sans rien envoyer ; tester alors
+   avec *Push events*.
 7. **Vérifier.** Se connecter, ouvrir l'onglet **Projet** : la rubrique *Synchronisation* indique si GitLab répond
    et si des webhooks arrivent.
 
 Les réglages non secrets (calendrier, membres, noms des labels, seuils) sont dans
 [`config/projet.toml`](config/projet.toml) ; après modification, `docker compose restart app`.
+
+Au quotidien, depuis le dossier d'installation :
+
+| Besoin | Commande |
+|---|---|
+| Relancer | `docker compose up -d` |
+| Suivre les logs | `docker compose logs -f app` |
+| Mettre à jour | `git pull && docker compose up -d --build` |
+| Prendre en compte un `.env` modifié | `docker compose up -d --force-recreate app` |
 
 Discord : voir [`docs/DISCORD_SETUP.md`](docs/DISCORD_SETUP.md).
 
@@ -134,6 +149,6 @@ tests/
 
 ## Phases
 
-1. **Lecture seule** — écrite, à valider.
+1. **Lecture seule** — en ligne, à valider par le groupe.
 2. **Actions** : prendre une tâche, créer une idée, changer de colonne, point hebdo ; bot Discord.
 3. **Automatisations et transparence IA** : récap hebdomadaire, rappels, vue « Transparence IA ».

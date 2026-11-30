@@ -6,8 +6,18 @@ Ce document couvre trois choses :
 2. les **notifications natives de GitLab** (aucun code, utilisables tout de suite) ;
 3. la préparation du **bot**, qui arrivera en phase 2.
 
-Les salons existants (`#bienvenue-et-règles`, `#notes-et-ressources`, `#général`, `#planification-de-sessions`,
-`#hors-sujet` et les salons vocaux) ne sont pas touchés.
+**Fait le 30 novembre 2026** (sections 1 et 2) : le bot « Le surveillant » a réorganisé le serveur par l'API, et
+l'intégration GitLab publie dans `#tableau` et `#code`. Les salons du modèle Discord qui avaient un historique ont
+été gardés, renommés et rangés ; seuls les salons vides ont été supprimés. Structure obtenue :
+
+```
+[Accueil]   #général · #ressources · #hors-sujet
+[Projet]    #annonces-projet (lecture seule) · #tableau · #code
+[Création]  #game-design · #3d-et-son
+[Vocal]     Réunion · Atelier
+```
+
+Les étapes manuelles ci-dessous restent valables pour refaire la même chose sans le bot.
 
 > Les libellés des menus Discord et GitLab changent parfois d'une version à l'autre. Si un intitulé diffère
 > légèrement, cherche le plus proche.
@@ -31,7 +41,9 @@ existe, on le crée et on y déplace les notifications de pipeline (une case à 
 2. Sur la catégorie, **+** → **Salon textuel**, trois fois : `tableau`, `code`, `annonces-projet`.
 3. Pour `#annonces-projet` seulement, le passer en lecture seule pour les membres :
    **Modifier le salon → Permissions → @everyone** : refuser *Envoyer des messages*, laisser *Ajouter des
-   réactions*. Le robot gardera le droit d'écrire grâce à son propre rôle (étape 3).
+   réactions*. Puis, dans les mêmes permissions, ajouter le robot et lui **autoriser** *Voir le salon*, *Envoyer
+   des messages*, *Intégrer des liens* et *Voir les anciens messages* : un refus posé sur @everyone au niveau d'un
+   salon l'emporte sur les permissions générales du rôle du robot.
 
 Recommandé : mettre `#annonces-projet` en notifications « Tous les messages » chez chaque membre, et laisser
 `#tableau` et `#code` en « Mentions seulement ». Peu de messages dans le premier, donc personne ne le coupe.
@@ -72,7 +84,7 @@ Dans le projet du jeu, avec le rôle Maintainer ou Owner :
 
 | Événement GitLab | À cocher | Salon (URL à mettre) |
 |---|---|---|
-| Issue | Oui | `#tableau` |
+| Issue (*Work item* sur les versions récentes) | Oui | `#tableau` |
 | Confidential issue | Non | — |
 | Note (commentaires) | Oui | `#tableau` |
 | Confidential note | Non | — |
@@ -98,12 +110,17 @@ des issues : l'intégration ne sait pas les séparer. Le bot, lui, les enverra d
 | L'URL est refusée à l'enregistrement | Ce n'est pas une URL `https://discord.com/api/webhooks/…` | Recopier l'URL depuis Discord |
 | Rien n'arrive alors que le test passe | L'événement n'est pas coché, ou la branche n'est pas la branche par défaut | Revoir les cases de l'étape 4 et l'option de l'étape 6 |
 
-D'après la vérification d'Arthur du 27 novembre 2026, rien ne semble bloqué sur l'instance (intégrations,
-runners). À confirmer au premier essai réel avec « Test settings ».
+Confirmé le 30 novembre 2026 : « Test settings » réussit et le message d'essai arrive dans `#tableau`.
 
 ## 3. Le bot (phase 2)
 
 Rien à installer maintenant. Cette section prépare ce qu'il faudra faire le moment venu.
+
+**Déjà fait le 30 novembre 2026** : l'application « Le surveillant » existe (créée depuis le compte d'Arthur, *Public
+Bot* décoché, *Server Members Intent* activé), son jeton est dans le `.env` du serveur (`DISCORD_BOT_TOKEN`) et
+le bot est sur le serveur. Il a été invité avec, en plus des permissions ci-dessous, *Gérer les salons* et *Gérer
+les webhooks*, le temps de créer la structure et les deux webhooks : ces deux droits sont à retirer de son rôle
+(*Paramètres du serveur → Rôles → Le surveillant*).
 
 ### 3.1 Créer l'application Discord
 
