@@ -5,6 +5,7 @@ import { useLive } from "../lib/live";
 import { useModel, useNow } from "../lib/model";
 import { activityVerb, COLUMN_NAMES } from "../lib/voice";
 import { Agent } from "./bits";
+import { useIdeaComposer } from "./IdeaComposer";
 
 const NAV = [
   { to: "/", label: "Aujourd'hui" },
@@ -87,6 +88,7 @@ async function logout() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const { me } = useModel();
+  const compose = useIdeaComposer();
 
   return (
     <div className="pb-16">
@@ -105,6 +107,11 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
+          <button type="button" className="capsule border-0 font-medium text-fg hover:bg-tile2" onClick={compose} title="Noter une idée (touche I)">
+            <span aria-hidden="true" className="text-lime">＋</span>
+            <span className="hidden sm:inline">Idée</span>
+            <kbd className="hidden lg:inline">I</kbd>
+          </button>
           <Sync />
           <span className="capsule pr-1.5 pl-1.5">
             <Agent username={me.username} size={24} />

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
+import { useActions } from "../lib/actions";
 import { useIssueDetail } from "../lib/api";
 import { ago, countdown, duration, list, slug } from "../lib/format";
 import { useModel } from "../lib/model";
@@ -47,6 +48,79 @@ function BranchName({ name }: { name: string }) {
       <code className="mono min-w-0 flex-1 break-all text-fg">{name}</code>
       <span className="flex-none text-[12.5px] text-muted">{copied ? "Copié ✓" : "Copier"}</span>
     </button>
+  );
+}
+
+const ORDER: ColumnKey[] = ["idea", "todo", "doing", "done"];
+
+/** Ce qu'on peut faire sur la tâche : la prendre, la rendre, la déplacer, l'attribuer. */
+function IssueActions({ iid }: { iid: number }) {
+  const m = useModel();
+  const actions = useActions();
+  const issue = m.issue(iid);
+  if (!issue) return null;
+  if (!actions.canWrite) {
+    return <p className="rounded-2xl bg-tile2/60 px-4 py-3 text-[13px] text-muted">{actions.readOnlyReason}</p>;
+  }
+
+  const busy = actions.busy.has(iid);
+  const mine = issue.assignees.includes(m.me.username);
+  const others = issue.assignees.filter((u) => u !== m.me.username);
+
+  let primary: { label: string; run: () => void } | null = null;
+  if (issue.column === "done") primary = { label: "Rouvrir dans « À faire »", run: () => void actions.move(iid, "todo") };
+  else if (issue.column === "doing" && mine) primary = { label: "Rendre la tâche", run: () => void actions.release(iid) };
+  else if (issue.column === "doing" && others.length > 0) primary = { label: "Reprendre la tâche", run: () => void actions.take(iid) };
+  else primary = { label: "Je prends", run: () => void actions.take(iid) };
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn" disabled={busy} onClick={primary.run}>
+          {primary.label}
+        </button>
+        {issue.column !== "done" && (
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void actions.move(iid, "done")}>
+            Marquer fait
+          </button>
+        )}
+      </div>
+
+      <div role="group" aria-label="Changer de colonne" className="seg w-full">
+        {ORDER.map((column) => (
+          <a
+            key={column}
+            href={`#${column}`}
+            aria-current={issue.column === column ? "page" : undefined}
+            className="flex-1 justify-center"
+            onClick={(event) => {
+              event.preventDefault();
+              if (!busy && issue.column !== column) void actions.move(iid, column);
+            }}
+          >
+            {COLUMN_NAMES[column]}
+          </a>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[13px] text-muted">Attribuer à</span>
+        {m.snap.members.map((member) => (
+          <button
+            key={member.username}
+            type="button"
+            className="who"
+            title={`Attribuer à ${member.first_name}`}
+            aria-label={`Attribuer à ${member.first_name}`}
+            aria-pressed={issue.column === "doing" && issue.assignees.includes(member.username)}
+            disabled={busy}
+            onClick={() => void actions.move(iid, "doing", { assignee: member.username })}
+          >
+            <Agent username={member.username} size={26} />
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -141,6 +215,8 @@ export function IssueSheet() {
                 </div>
               )}
             </div>
+
+            <IssueActions iid={issue.iid} />
 
             <dl className="rounded-2xl bg-tile2/60 px-4 py-1.5">
               <Field label="Responsable">

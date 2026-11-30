@@ -1,13 +1,16 @@
 import { Navigate, Route, Routes } from "react-router";
+import { IdeaComposerProvider } from "./components/IdeaComposer";
 import { IssueSheet } from "./components/IssueSheet";
 import { Shell } from "./components/Shell";
 import { HttpError, useMe, useSnapshot } from "./lib/api";
 import { LiveProvider } from "./lib/live";
 import { ModelProvider } from "./lib/model";
 import type { Me } from "./lib/types";
+import { UiProvider } from "./lib/ui";
 import { Board } from "./pages/Board";
 import { Deadlines } from "./pages/Deadlines";
 import { Login, Splash } from "./pages/Login";
+import { Weekly } from "./pages/Weekly";
 import { Project } from "./pages/Project";
 import { Team } from "./pages/Team";
 import { Today } from "./pages/Today";
@@ -19,6 +22,7 @@ function Signed({ me }: { me: Me }) {
     return (
       <LiveProvider>
         <ModelProvider snap={snapshot.data} me={me}>
+          <IdeaComposerProvider>
           <Shell>
             <Routes>
               <Route path="/" element={<Today />} />
@@ -26,10 +30,12 @@ function Signed({ me }: { me: Me }) {
               <Route path="/equipe" element={<Team />} />
               <Route path="/echeances" element={<Deadlines />} />
               <Route path="/projet" element={<Project />} />
+              <Route path="/point" element={<Weekly />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
             <IssueSheet />
           </Shell>
+          </IdeaComposerProvider>
         </ModelProvider>
       </LiveProvider>
     );
@@ -49,7 +55,12 @@ function Signed({ me }: { me: Me }) {
 export function App() {
   const me = useMe();
 
-  if (me.data) return <Signed me={me.data} />;
+  if (me.data)
+    return (
+      <UiProvider>
+        <Signed me={me.data} />
+      </UiProvider>
+    );
   if (me.isError) {
     const status = me.error instanceof HttpError ? me.error.status : 0;
     if (status === 401 || status === 403) return <Login />;

@@ -1,7 +1,10 @@
-import { useEffect } from "react";
-import { useSearchParams } from "react-router";
-import { Agent, Domain, PageHead } from "../components/bits";
+import { DndContext, DragOverlay, MouseSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
+import { Agent, Domain, PageHead, Pill } from "../components/bits";
 import { ColumnGlyph, IssueCard } from "../components/cards";
+import { useIdeaComposer } from "../components/IdeaComposer";
+import { useActions } from "../lib/actions";
 import { plural } from "../lib/format";
 import { useModel } from "../lib/model";
 import type { ColumnKey, Issue } from "../lib/types";
@@ -10,10 +13,43 @@ import { COLUMN_NAMES } from "../lib/voice";
 const ORDER: ColumnKey[] = ["idea", "todo", "doing", "done"];
 const FAR = Number.MAX_SAFE_INTEGER;
 
+/** Une fiche qu'on peut attraper à la souris. Au clavier et au doigt, on change de colonne depuis le détail. */
+function DraggableCard({ issue, enabled, children }: { issue: Issue; enabled: boolean; children: ReactNode }) {
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: issue.iid, disabled: !enabled });
+  return (
+    <div ref={setNodeRef} {...listeners} className={isDragging ? "opacity-30" : ""}>
+      {children}
+    </div>
+  );
+}
+
+function DropColumn({ column, children, className }: { column: ColumnKey; children: ReactNode; className: string }) {
+  const { setNodeRef, isOver, active } = useDroppable({ id: column });
+  return (
+    <section ref={setNodeRef} aria-label={COLUMN_NAMES[column]} className={`${className} ${isOver && active ? "drop-target" : ""}`}>
+      {children}
+    </section>
+  );
+}
+
 export function Board() {
   const m = useModel();
   const { snap, me } = m;
   const [params, setParams] = useSearchParams();
+  const actions = useActions();
+  const compose = useIdeaComposer();
+  const [dragging, setDragging] = useState<number | null>(null);
+  // Le glisser-déposer ne démarre qu'après quelques pixels : un simple clic ouvre toujours la fiche.
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }));
+
+  const onDragEnd = (event: DragEndEvent) => {
+    setDragging(null);
+    const iid = Number(event.active.id);
+    const target = event.over?.id as ColumnKey | undefined;
+    const issue = m.issue(iid);
+    if (!issue || !target || target === issue.column) return;
+    void actions.move(iid, target);
+  };
 
   const who = params.get("qui");
   const domain = params.get("dom");
@@ -69,7 +105,17 @@ export function Board() {
         <span>
           {open.length} {plural(open.length, "tâche ouverte", "tâches ouvertes")} · <span className="text-lime">{free} à prendre</span>
         </span>
+        <Link to="/point" className="capsule hover:text-fg">
+          Point hebdo →
+        </Link>
       </PageHead>
+
+      {!actions.canWrite && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-tile px-4 py-3 text-[13.5px]">
+          <Pill color="var(--amber)">Lecture seule</Pill>
+          <span className="text-muted">{actions.readOnlyReason}</span>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="chip" aria-pressed={who === me.username} onClick={() => toggle("qui", me.username)}>
@@ -129,36 +175,66 @@ export function Board() {
         ))}
       </div>
 
-      <div className="grid items-start gap-3.5 md:grid-cols-2 xl:grid-cols-4">
-        {columns.map(({ key, issues }) => (
-          <section key={key} aria-label={COLUMN_NAMES[key]} className={`tile p-3.5 ${shown === key ? "" : "hidden md:block"}`}>
-            <header className="flex items-center gap-2.5 px-1.5 pt-1 pb-3">
-              <ColumnGlyph column={key} />
-              <h2 className="text-[14px] font-semibold">{COLUMN_NAMES[key]}</h2>
-              <span className="mono ml-auto text-faint">
-                {issues.length}
-                {key === "done" && ` · ${snap.settings.done_window_days} j`}
-              </span>
-            </header>
-            <div className="space-y-2">
-              {issues.map((issue) => (
-                <IssueCard key={issue.iid} issue={issue} />
-              ))}
-              {issues.length === 0 && (
-                <p className="px-1.5 py-3 text-[13px] text-faint">
-                  {filtered
-                    ? "Rien avec ces filtres."
-                    : key === "done"
-                      ? `Rien de fini depuis ${snap.settings.done_window_days} jours.`
-                      : key === "doing"
-                        ? "Personne n'a rien pris."
-                        : "Vide."}
-                </p>
-              )}
-            </div>
-          </section>
-        ))}
-      </div>
+      <DndContext
+        sensors={sensors}
+        onDragStart={(event) => setDragging(Number(event.active.id))}
+        onDragCancel={() => setDragging(null)}
+        onDragEnd={onDragEnd}
+      >
+        <div className="grid items-start gap-3.5 md:grid-cols-2 xl:grid-cols-4">
+          {columns.map(({ key, issues }) => (
+            <DropColumn key={key} column={key} className={`tile p-3.5 transition-shadow ${shown === key ? "" : "hidden md:block"}`}>
+              <header className="flex items-center gap-2.5 px-1.5 pt-1 pb-3">
+                <ColumnGlyph column={key} />
+                <h2 className="text-[14px] font-semibold">{COLUMN_NAMES[key]}</h2>
+                <span className="mono ml-auto text-faint">
+                  {issues.length}
+                  {key === "done" && ` · ${snap.settings.done_window_days} j`}
+                </span>
+                {key === "idea" && (
+                  <button type="button" className="chip h-7 px-2.5" onClick={compose} title="Noter une idée (touche I)">
+                    ＋
+                  </button>
+                )}
+              </header>
+              <div className="space-y-2">
+                {issues.map((issue) => (
+                  <DraggableCard key={issue.iid} issue={issue} enabled={actions.canWrite}>
+                    <IssueCard
+                      issue={issue}
+                      busy={actions.busy.has(issue.iid)}
+                      onTake={
+                        actions.canWrite && issue.column === "todo" && issue.assignees.length === 0
+                          ? () => void actions.take(issue.iid)
+                          : undefined
+                      }
+                    />
+                  </DraggableCard>
+                ))}
+                {issues.length === 0 && (
+                  <p className="px-1.5 py-3 text-[13px] text-faint">
+                    {filtered
+                      ? "Rien avec ces filtres."
+                      : key === "done"
+                        ? `Rien de fini depuis ${snap.settings.done_window_days} jours.`
+                        : key === "doing"
+                          ? "Personne n'a rien pris."
+                          : "Vide."}
+                  </p>
+                )}
+              </div>
+            </DropColumn>
+          ))}
+        </div>
+        <DragOverlay dropAnimation={null}>
+          {dragging !== null && m.issue(dragging) ? <IssueCard issue={m.issue(dragging)!} lifted /> : null}
+        </DragOverlay>
+      </DndContext>
+      {actions.canWrite && (
+        <p className="hidden text-[12.5px] text-faint md:block">
+          Glisse une fiche d'une colonne à l'autre pour la déplacer dans GitLab. <kbd>I</kbd> note une idée, <kbd>M</kbd> filtre tes tâches.
+        </p>
+      )}
     </div>
   );
 }

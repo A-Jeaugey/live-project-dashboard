@@ -104,6 +104,27 @@ export function countdown(deadline: Countdownable): string {
   return "cette semaine";
 }
 
+/** Lundi 0 h (heure de Paris) de la semaine en cours, en millisecondes. */
+export function weekStart(now: number): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: TZ,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      weekday: "short",
+      timeZoneName: "shortOffset",
+    })
+      .formatToParts(new Date(now))
+      .map((p) => [p.type, p.value]),
+  );
+  const back = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday);
+  const monday = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) - Math.max(0, back)));
+  const match = /GMT([+-])(\d{1,2})(?::?(\d{2}))?/.exec(parts.timeZoneName ?? "");
+  const offset = match ? `${match[1]}${match[2].padStart(2, "0")}:${match[3] ?? "00"}` : "+01:00";
+  return Date.parse(`${monday.toISOString().slice(0, 10)}T00:00:00${offset}`);
+}
+
 /** Liste en français : « Louis », « Louis et Théo », « Louis, Théo et Samuel ». */
 export function list(items: string[]): string {
   if (items.length <= 1) return items.join("");

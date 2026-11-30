@@ -14,6 +14,14 @@
  *   POST /hooks/gitlab      -> webhooks GitLab (secret vérifié)
  *   GET  /healthz           -> { status: "ok" }
  *
+ * Actions (phase 2). Toutes exigent une session et un en-tête Origin autorisé. Chacune fait au plus une
+ * écriture dans GitLab, relit l'issue concernée, met l'instantané à jour (le flux annonce la nouvelle version)
+ * et renvoie le résultat. En cas d'erreur, le corps est un ActionError.
+ *   POST /api/issues/{iid}/take  body TakeRequest  -> ActionResult   (s'assigner et passer « En cours »)
+ *   POST /api/issues/{iid}/move  body MoveRequest  -> ActionResult   (changer de colonne, éventuellement assigner)
+ *   POST /api/ideas              body IdeaRequest  -> ActionResult   (créer une issue « Idée »)
+ *   POST /api/setup              body SetupRequest -> SetupResult    (créer les labels et jalons manquants)
+ *
  * Dates : chaînes ISO 8601 avec fuseau. Jours (`week_of`, `target_date`) : AAAA-MM-JJ.
  */
 
@@ -235,6 +243,7 @@ export interface Snapshot {
   domains: Domain[];
   /** Ce que l'organisation attend et que GitLab n'a pas encore. */
   setup: { missing_labels: string[]; missing_milestones: string[] };
+  capabilities: Capabilities;
   deadlines: Deadline[];
   /** Toutes les issues du projet, ouvertes et fermées. */
   issues: Issue[];
@@ -246,6 +255,84 @@ export interface Snapshot {
   attention: Attention[];
   /** Événements récents, du plus récent au plus ancien. */
   activity: Activity[];
+}
+
+export interface Capabilities {
+  /** Le token du serveur peut-il écrire dans GitLab (portée `api`) ? Vérifié au démarrage puis périodiquement. */
+  write: boolean;
+  /** Pourquoi l'écriture est impossible, en français ; null si elle est possible. */
+  write_reason: string | null;
+  bot: {
+    /** Un jeton de bot est configuré. */
+    enabled: boolean;
+    /** Le bot est connecté à Discord en ce moment. */
+    connected: boolean;
+    /** Nom du serveur Discord, s'il est connecté. */
+    guild: string | null;
+    /** Membres dont le compte Discord est relié à leur compte GitLab. */
+    linked: Username[];
+  };
+}
+
+export interface TakeRequest {
+  /** Reprendre une tâche déjà assignée à quelqu'un d'autre (après confirmation). */
+  force?: boolean;
+}
+
+export interface MoveRequest {
+  column: ColumnKey;
+  /**
+   * Pour « doing » seulement : la personne à assigner. Absent = garder les personnes déjà assignées, ou
+   * assigner l'auteur de l'action si personne ne l'est. Ignoré pour les autres colonnes, qui retirent
+   * l'assignation (« done » excepté : fermer ne change pas l'assignation).
+   */
+  assignee?: Username | null;
+  /** Remplacer quelqu'un d'autre déjà assigné (après confirmation). */
+  force?: boolean;
+}
+
+export interface IdeaRequest {
+  /** Titre. Un « #domaine » final, s'il correspond à un domaine connu, devient le label de domaine. */
+  text: string;
+  /** Domaine explicite ; prioritaire sur un « #domaine » final. */
+  domain?: string | null;
+}
+
+export interface SetupRequest {
+  labels: boolean;
+  milestones: boolean;
+}
+
+export interface ActionResult {
+  /** L'issue relue dans GitLab après l'écriture. */
+  issue: Issue;
+  /** Version de l'instantané qui contient déjà le changement. */
+  version: number;
+}
+
+export interface SetupResult {
+  created_labels: string[];
+  created_milestones: string[];
+  failed: { name: string; detail: string }[];
+  version: number;
+}
+
+/**
+ * invalid      : requête incorrecte (titre vide, colonne ou domaine inconnu)            -> 400
+ * read_only    : le token du serveur ne peut pas écrire                                  -> 403
+ * forbidden    : origine refusée                                                         -> 403
+ * not_found    : l'issue n'existe pas                                                    -> 404
+ * taken        : déjà assignée à quelqu'un d'autre ; renvoyer avec force: true pour forcer -> 409
+ * setup_needed : les labels de colonne n'existent pas encore dans GitLab                 -> 409
+ * gitlab       : GitLab a refusé ou n'a pas répondu                                      -> 502
+ */
+export type ActionErrorCode = "invalid" | "read_only" | "forbidden" | "not_found" | "taken" | "setup_needed" | "gitlab";
+
+export interface ActionError {
+  detail: string;
+  code: ActionErrorCode;
+  /** Pour « taken » : qui a déjà la tâche. */
+  assignees?: Username[];
 }
 
 export interface StreamEvent {

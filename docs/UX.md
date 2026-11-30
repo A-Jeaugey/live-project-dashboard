@@ -138,18 +138,36 @@ L'accueil est une grille de tuiles (« widgets ») :
 
 ### 4.2 Tableau
 
-- Quatre colonnes : **Idées**, **À faire**, **En cours**, **Fait** (issues fermées depuis 14 jours, réglable, avec
-  un lien « voir tout »).
-- Carte : numéro, titre, domaine (pastille de couleur **et** nom), avatar de la personne assignée, jalon. Signaux
-  sur la carte : « À trier », « Sans activité depuis N jours », état de la merge request liée.
-- Filtres : personne, domaine, jalon, « mes tâches ». Les filtres sont dans l'URL : un lien filtré se partage.
-- Actions : créer une idée (ligne en tête de colonne), **Je prends**, glisser une carte vers une autre colonne,
-  ouvrir le détail.
-- **Détail d'une tâche** (panneau latéral, plein écran sur téléphone) : colonne modifiable, personne assignée,
-  domaine, jalon, description, commentaires en lecture, merge request liée, lien vers GitLab, nom de branche à
-  copier *(ajout proposé)*.
+- Quatre colonnes : **Idées**, **À faire**, **En cours**, **Fait** (issues fermées depuis 14 jours, réglable).
+- Fiche : numéro, titre, domaine (pastille de couleur **et** nom), personnes assignées, compte à rebours du jalon.
+  Signaux : « à trier », « N j sans activité », état de la merge request liée.
+- Filtres : personne, domaine, échéance, « mes tâches » (touche `M`). Les filtres sont dans l'URL : un lien filtré
+  se partage.
+- Actions (phase 2) :
+  - **Je prends** sur les fiches « À faire » sans personne ;
+  - **glisser une fiche** d'une colonne à l'autre, à la souris (au clavier et au doigt : depuis le détail) ;
+  - **noter une idée** : bouton « ＋ Idée » en haut de chaque écran, « ＋ » en tête de la colonne Idées, ou touche
+    `I` partout ; un « #domaine » à la fin du texte pose le domaine.
+  Chaque action s'affiche tout de suite, puis est confirmée ou annulée selon la réponse de GitLab. Si le token du
+  serveur ne peut pas écrire, un bandeau « Lecture seule » l'explique et les boutons disparaissent.
+- **Détail d'une tâche** (panneau latéral) : « Je prends » / « Rendre la tâche » / « Reprendre la tâche » /
+  « Rouvrir », « Marquer fait » (après confirmation), changement de colonne, « Attribuer à » un membre, puis
+  domaine, échéance, cases cochées, nom de branche à copier, merge requests, description et commentaires.
+- Reprendre une tâche déjà prise par quelqu'un d'autre demande une confirmation.
 
 Règles de colonnes et de déplacement : voir section 7.
+
+### 4.2 bis Point hebdo
+
+Ouvert depuis « Point hebdo → » (accueil, tuile Équipe) et depuis le tableau. Dans l'ordre de la réunion :
+
+- la prochaine échéance (anneaux, verdict, tâches restantes) ;
+- **Fait depuis lundi** ;
+- **En cours**, avec ce qui bloque (jours sans activité, relecture en retard) ;
+- **Idées à trier** : « On la fait » (passe en « À faire ») ou « Abandonner » (ferme l'issue, après confirmation) ;
+  ne rien faire laisse l'idée en idée ;
+- **Qui prend quoi** : les tâches « À faire » sans personne, et un bouton par membre pour l'attribuer ;
+- **Copier le compte rendu** : un résumé Markdown à coller dans Discord ou le rapport.
 
 ### 4.3 Équipe
 
@@ -161,8 +179,8 @@ Règles de colonnes et de déplacement : voir section 7.
 
 - Frise complète du calendrier officiel, échéances passées comprises.
 - Pour chaque échéance : `J-N` jusqu'au lundi de la semaine, jalon GitLab associé, avancement.
-- Si un jalon GitLab manque : un bandeau « N jalons à créer » ouvre une confirmation qui liste exactement ce qui
-  sera créé. Rien n'est créé sans cette confirmation.
+- Si des labels ou des jalons manquent dans GitLab, la tuile « Mise en place » (accueil, échéances, projet) propose
+  « Créer dans GitLab » : une confirmation liste exactement ce qui sera créé, et rien n'est créé sans elle.
 - Page de jalon : voir parcours 3.5.
 
 ### 4.5 Projet

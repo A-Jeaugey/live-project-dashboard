@@ -122,6 +122,24 @@ export function Project() {
               <dd className="m-0">{snap.sync.last_webhook_at ? `reçu ${ago(snap.sync.last_webhook_at, now)}` : "aucun reçu"}</dd>
             </div>
             <div className="flex justify-between gap-4">
+              <dt className="text-muted">Écriture</dt>
+              <dd className="m-0 text-right">
+                {snap.capabilities.write ? <span className="text-green">autorisée</span> : <span className="text-amber">lecture seule</span>}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted">Bot Discord</dt>
+              <dd className="m-0 text-right">
+                {!snap.capabilities.bot.enabled ? (
+                  <span className="text-faint">non configuré</span>
+                ) : snap.capabilities.bot.connected ? (
+                  <span className="text-green">connecté{snap.capabilities.bot.guild ? ` · ${snap.capabilities.bot.guild}` : ""}</span>
+                ) : (
+                  <span className="text-red">déconnecté</span>
+                )}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
               <dt className="text-muted">En direct</dt>
               <dd className="m-0 flex items-center gap-2">
                 <span className="led" data-live={connected} style={{ "--c": connected ? "var(--green)" : "var(--red)" } as CSSProperties} />
@@ -130,6 +148,14 @@ export function Project() {
             </div>
           </dl>
           {snap.sync.last_error && <p className="mono mt-3 text-red">{snap.sync.last_error}</p>}
+          {!snap.capabilities.write && snap.capabilities.write_reason && (
+            <p className="mt-3 text-[12.5px] text-amber">{snap.capabilities.write_reason}</p>
+          )}
+          {snap.capabilities.bot.enabled && (
+            <p className="mt-3 text-[12.5px] text-faint">
+              Comptes Discord reliés : {snap.capabilities.bot.linked.length > 0 ? snap.capabilities.bot.linked.map(m.first).join(", ") : "aucun"}.
+            </p>
+          )}
         </Tile>
 
         <SetupNote className="col-span-12" />

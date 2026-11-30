@@ -223,6 +223,11 @@ export function buildMock({ empty = false, now = Date.now() } = {}) {
           missing_milestones: CALENDAR.filter((c) => c[4]).map((c) => c[1]),
         }
       : { missing_labels: [], missing_milestones: ["Deuxième soutenance", "Soutenance finale"] },
+    capabilities: {
+      write: false,
+      write_reason: "Données d'exemple : les actions ne sont pas branchées dans ce mode.",
+      bot: { enabled: false, connected: false, guild: null, linked: [] },
+    },
     deadlines,
     issues,
     merge_requests,

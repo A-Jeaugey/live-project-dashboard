@@ -1,11 +1,13 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { Link } from "react-router";
 import { Agent, IssueLink, MiniRing, OutLink, Pill, Rings, Tile } from "../components/bits";
 import { ago, countdown, dayMonth, duration, list, plural, stamp } from "../lib/format";
+import { useActions } from "../lib/actions";
 import { useLive } from "../lib/live";
 import { useModel } from "../lib/model";
 import { elapsedBefore, verdict } from "../lib/progress";
 import type { Activity, Attention, Deadline } from "../lib/types";
+import { useConfirm } from "../lib/ui";
 import { previousVisit } from "../lib/visit";
 import { activityVerb, briefing, EMPTY, FLAG_TEXT } from "../lib/voice";
 
@@ -90,7 +92,18 @@ function Team() {
   const busy = snap.members.filter((mb) => snap.issues.some((i) => i.column === "doing" && i.assignees.includes(mb.username))).length;
 
   return (
-    <Tile title="Équipe" meta={`${busy} sur ${snap.members.length} ont une tâche`} className="col-span-12 lg:col-span-7">
+    <Tile
+      title="Équipe"
+      meta={
+        <span className="flex items-center gap-3">
+          <span className="hidden sm:inline">{busy} sur {snap.members.length} ont une tâche</span>
+          <Link to="/point" className="text-fg hover:text-lime">
+            Point hebdo →
+          </Link>
+        </span>
+      }
+      className="col-span-12 lg:col-span-7"
+    >
       <ul className="rows">
         {snap.members.map((member) => {
           const doing = snap.issues.filter((i) => i.column === "doing" && i.assignees.includes(member.username));
@@ -384,8 +397,38 @@ export function PlayableCard() {
 
 export function SetupNote({ className = "col-span-12" }: { className?: string }) {
   const { snap } = useModel();
+  const actions = useActions();
+  const confirm = useConfirm();
+  const [running, setRunning] = useState(false);
   const { missing_labels, missing_milestones } = snap.setup;
   if (missing_labels.length + missing_milestones.length === 0) return null;
+
+  const create = async () => {
+    const ok = await confirm({
+      title: "Créer dans GitLab ?",
+      body: (
+        <div className="space-y-2">
+          {missing_labels.length > 0 && (
+            <p>
+              {missing_labels.length} {plural(missing_labels.length, "label", "labels")} : {missing_labels.join(", ")}.
+            </p>
+          )}
+          {missing_milestones.length > 0 && (
+            <p>
+              {missing_milestones.length} {plural(missing_milestones.length, "jalon", "jalons")}, avec pour date le lundi de
+              la semaine de l'échéance : {missing_milestones.join(", ")}.
+            </p>
+          )}
+          <p>Rien d'autre ne sera modifié.</p>
+        </div>
+      ),
+      confirm: "Créer",
+    });
+    if (!ok) return;
+    setRunning(true);
+    await actions.setup({ labels: missing_labels.length > 0, milestones: missing_milestones.length > 0 });
+    setRunning(false);
+  };
   return (
     <Tile title="Mise en place" meta="à faire dans GitLab" className={className}>
       <div className="flex flex-wrap gap-x-10 gap-y-4">
@@ -416,7 +459,15 @@ export function SetupNote({ className = "col-span-12" }: { className?: string })
           </div>
         )}
       </div>
-      <p className="mt-4 text-[12.5px] text-faint">L'outil proposera de les créer en phase 2.</p>
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        {actions.canWrite ? (
+          <button type="button" className="btn" disabled={running} onClick={() => void create()}>
+            {running ? "Création…" : "Créer dans GitLab"}
+          </button>
+        ) : (
+          <p className="text-[12.5px] text-faint">{actions.readOnlyReason}</p>
+        )}
+      </div>
     </Tile>
   );
 }

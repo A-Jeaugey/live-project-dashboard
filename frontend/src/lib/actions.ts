@@ -1,0 +1,225 @@
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { createElement, useCallback, useState } from "react";
+import { list } from "./format";
+import { useModel } from "./model";
+import type {
+  ActionError,
+  ActionErrorCode,
+  ActionResult,
+  ColumnKey,
+  IdeaRequest,
+  Issue,
+  MoveRequest,
+  SetupRequest,
+  SetupResult,
+  Snapshot,
+} from "./types";
+import { useConfirm, useNotify } from "./ui";
+import { COLUMN_NAMES } from "./voice";
+
+export class ActionFailure extends Error {
+  status: number;
+  code: ActionErrorCode;
+  assignees: string[];
+  constructor(status: number, body: Partial<ActionError>) {
+    super(body.detail ?? "L'action a échoué.");
+    this.status = status;
+    this.code = body.code ?? (status === 403 ? "forbidden" : status === 404 ? "not_found" : "gitlab");
+    this.assignees = body.assignees ?? [];
+  }
+}
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new ActionFailure(0, { detail: "Le serveur ne répond pas. Vérifie ta connexion.", code: "gitlab" });
+  }
+  let payload: unknown = null;
+  try {
+    payload = await res.json();
+  } catch {
+    // corps vide ou illisible
+  }
+  if (!res.ok) {
+    const error = (payload && typeof payload === "object" ? payload : {}) as Partial<ActionError> & { detail?: unknown };
+    // FastAPI peut renvoyer { detail: { … } } : on accepte les deux formes.
+    const inner = error.detail && typeof error.detail === "object" ? (error.detail as Partial<ActionError>) : error;
+    if (res.status === 401) inner.detail = "Ta session a expiré : recharge la page pour te reconnecter.";
+    throw new ActionFailure(res.status, inner as Partial<ActionError>);
+  }
+  return payload as T;
+}
+
+/** Modifie une issue dans l'instantané en cache ; renvoie l'instantané d'avant pour pouvoir annuler. */
+function patchIssue(qc: QueryClient, iid: number, patch: Partial<Issue>): Snapshot | undefined {
+  const before = qc.getQueryData<Snapshot>(["snapshot"]);
+  if (!before) return undefined;
+  qc.setQueryData<Snapshot>(["snapshot"], {
+    ...before,
+    issues: before.issues.map((issue) => (issue.iid === iid ? { ...issue, ...patch } : issue)),
+  });
+  return before;
+}
+
+function applyResult(qc: QueryClient, result: ActionResult) {
+  const current = qc.getQueryData<Snapshot>(["snapshot"]);
+  if (current) {
+    const exists = current.issues.some((i) => i.iid === result.issue.iid);
+    qc.setQueryData<Snapshot>(["snapshot"], {
+      ...current,
+      issues: exists
+        ? current.issues.map((i) => (i.iid === result.issue.iid ? result.issue : i))
+        : [result.issue, ...current.issues],
+    });
+  }
+  // Le reste de l'instantané (alertes, jalons, journal) a pu changer : on le relit.
+  void qc.invalidateQueries({ queryKey: ["snapshot"] });
+  void qc.invalidateQueries({ queryKey: ["issue", result.issue.iid] });
+}
+
+/**
+ * Les actions de la phase 2. Chacune s'affiche tout de suite à l'écran, puis est confirmée ou annulée selon la
+ * réponse de GitLab. Un conflit (tâche déjà prise) demande une confirmation avant de forcer.
+ */
+export function useActions() {
+  const qc = useQueryClient();
+  const notify = useNotify();
+  const confirm = useConfirm();
+  const m = useModel();
+  const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
+
+  const canWrite = m.snap.capabilities?.write ?? false;
+  const readOnlyReason = m.snap.capabilities?.write_reason ?? "Le tableau de bord est en lecture seule.";
+
+  const mark = (iid: number, on: boolean) =>
+    setBusy((current) => {
+      const next = new Set(current);
+      if (on) next.add(iid);
+      else next.delete(iid);
+      return next;
+    });
+
+  const explain = useCallback(
+    (error: unknown) => {
+      if (error instanceof ActionFailure) notify(error.message, "error");
+      else notify("L'action a échoué.", "error");
+    },
+    [notify],
+  );
+
+  /** Prévision locale du résultat, pour un affichage immédiat. */
+  const predict = (issue: Issue, column: ColumnKey, assignee?: string | null): Partial<Issue> => {
+    if (column === "done") return { column, closed_at: new Date().toISOString(), stale_days: null };
+    if (column === "doing") {
+      const who = assignee ?? (issue.assignees.length > 0 ? null : m.me.username);
+      return { column, closed_at: null, assignees: who ? [who] : issue.assignees, flags: [] };
+    }
+    return { column, closed_at: null, assignees: [], stale_days: null, flags: [] };
+  };
+
+  const move = async (
+    iid: number,
+    column: ColumnKey,
+    options: { assignee?: string | null; force?: boolean; quiet?: boolean; confirmed?: boolean } = {},
+  ) => {
+    const issue = m.issue(iid);
+    if (!issue) return null;
+    if (!canWrite) {
+      notify(readOnlyReason, "error");
+      return null;
+    }
+    if (column === "done" && issue.column !== "done" && !options.confirmed) {
+      const ok = await confirm({
+        title: `Fermer #${iid} ?`,
+        body: createElement(
+          "p",
+          null,
+          `« ${issue.title} » passera dans « Fait ». D'habitude, c'est la merge request qui ferme la tâche avec « Closes #${iid} ».`,
+        ),
+        confirm: "Fermer la tâche",
+      });
+      if (!ok) return null;
+    }
+
+    const before = patchIssue(qc, iid, predict(issue, column, options.assignee));
+    mark(iid, true);
+    try {
+      const body: MoveRequest = { column, assignee: options.assignee ?? undefined, force: options.force };
+      const result = await post<ActionResult>(`/api/issues/${iid}/move`, body);
+      applyResult(qc, result);
+      if (!options.quiet) notify(`#${iid} → ${COLUMN_NAMES[result.issue.column]}`, "ok");
+      return result;
+    } catch (error) {
+      if (before) qc.setQueryData(["snapshot"], before);
+      if (error instanceof ActionFailure && error.code === "taken") {
+        const ok = await confirm({
+          title: `#${iid} est déjà prise`,
+          body: `${list(error.assignees.map(m.first)) || "Quelqu'un"} est déjà dessus. La lui retirer ?`,
+          confirm: "Reprendre quand même",
+          tone: "danger",
+        });
+        if (ok) return move(iid, column, { ...options, force: true });
+        return null;
+      }
+      explain(error);
+      return null;
+    } finally {
+      mark(iid, false);
+    }
+  };
+
+  const take = async (iid: number) => {
+    const result = await move(iid, "doing", { assignee: m.me.username, quiet: true });
+    if (result) notify(`Tu as pris #${iid}. Bon courage.`, "ok");
+    return result;
+  };
+
+  /** Rendre une tâche : elle repart dans « À faire », sans personne. */
+  const release = (iid: number) => move(iid, "todo");
+
+  const createIdea = async (request: IdeaRequest) => {
+    if (!canWrite) {
+      notify(readOnlyReason, "error");
+      return null;
+    }
+    try {
+      const result = await post<ActionResult>("/api/ideas", request);
+      applyResult(qc, result);
+      notify(`Idée #${result.issue.iid} notée.`, "ok");
+      return result;
+    } catch (error) {
+      explain(error);
+      return null;
+    }
+  };
+
+  const setup = async (request: SetupRequest) => {
+    if (!canWrite) {
+      notify(readOnlyReason, "error");
+      return null;
+    }
+    try {
+      const result = await post<SetupResult>("/api/setup", request);
+      void qc.invalidateQueries({ queryKey: ["snapshot"] });
+      const created = result.created_labels.length + result.created_milestones.length;
+      if (result.failed.length > 0) {
+        notify(`${created} créé(s), ${result.failed.length} en échec : ${result.failed.map((f) => f.name).join(", ")}.`, "error");
+      } else {
+        notify(`${created} élément(s) créé(s) dans GitLab.`, "ok");
+      }
+      return result;
+    } catch (error) {
+      explain(error);
+      return null;
+    }
+  };
+
+  return { canWrite, readOnlyReason, busy, move, take, release, createIdea, setup };
+}
