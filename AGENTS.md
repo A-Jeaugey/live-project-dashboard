@@ -43,6 +43,7 @@ Outil interne du groupe : un dashboard web et un bot Discord branchés sur le pr
 | `make dev-gitlab` | Faux GitLab de développement sur `127.0.0.1:8001` |
 | `make dev-app` | Serveur sur `127.0.0.1:8000`, branché sur le faux GitLab (`dev/dev.env`) |
 | `make dev-front` | Interface sur `127.0.0.1:5173`, qui relaie `/api`, `/auth` et `/hooks` vers le serveur |
+| `make dev-apercu QUAND=2026-11-30T10:05` | Affiche les messages que les automatisations enverraient à cette date, sans Discord |
 | `make test` | Tests Python |
 | `make lint` / `make format` | ruff : vérification / correction |
 | `cd frontend && npm run build` | Vérifie les types puis compile l'interface |

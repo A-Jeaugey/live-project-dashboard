@@ -4,7 +4,8 @@ Ce document couvre trois choses :
 
 1. les salons à créer sur le serveur « Video Game Project » ;
 2. les **notifications natives de GitLab** (aucun code, utilisables tout de suite) ;
-3. le **bot** (phase 2) : mise en service, commandes, annonces.
+3. le **bot** (phase 2) : mise en service, commandes, annonces ;
+4. les **automatisations** (phase 3) : récap du lundi, rappels d'échéance, relances.
 
 **Fait le 30 novembre 2026** (sections 1 et 2) : le bot « Le surveillant » a réorganisé le serveur par l'API, et
 l'intégration GitLab publie dans `#tableau` et `#code`. Les salons du modèle Discord qui avaient un historique ont
@@ -206,7 +207,7 @@ dit dans les journaux.
 Le bot publie lui-même les événements de tâches dans `#tableau`. Il faut donc **décocher dans GitLab** les
 événements de tâches de l'intégration native (*Settings → Integrations → Discord Notifications*, case *Issue* ou
 *Work item*, section 2.2, étape 4), sinon chaque événement apparaîtra deux fois. Garder cochés les merge
-requests et les pipelines : le bot ne les annonce pas encore (phase 3).
+requests et les pipelines : le bot ne les annonce pas (il relance seulement les relectures en retard, section 4).
 
 ### 3.5 Correspondance des comptes
 
@@ -227,3 +228,31 @@ note la correspondance. Si quelqu'un change de pseudo, il met à jour ce fichier
 repris. Le lien repose sur la bonne foi : la confirmation est donc publiée dans le salon, à la vue de tous, pour
 qu'une erreur se remarque. Un lien fait par erreur se corrige en supprimant la ligne correspondante de la table
 `discord_links` du fichier SQLite du serveur, puis en redémarrant l'application.
+
+## 4. Les automatisations (phase 3)
+
+Elles tournent avec le bot : pas de jeton, pas d'automatisations. Rien d'autre à installer. Le bot doit pouvoir
+**écrire dans `#tableau`, `#code` et `#annonces-projet`**.
+
+| Quoi | Quand | Où | Qui est mentionné |
+|---|---|---|---|
+| **Récap de la semaine** : fait depuis sept jours, en cours avec ce qui bloque, prochaine échéance, idées à trier, tâches à prendre, membres sans tâche ; bouton vers le point hebdo | Le lundi à 9 h | `#annonces-projet` | Personne |
+| **Rappel d'échéance** : avancement du jalon, tâches restantes ; bouton vers l'échéance | À J-30, J-14, J-7 et J-1, à 9 h | `#annonces-projet` | Personne |
+| **Relance de relecture** : merge requests qui attendent depuis plus de 48 h | Une fois par jour à 10 h, au plus tous les 2 jours pour une même merge request | `#code` | Les relecteurs qui n'ont pas approuvé, ou l'auteur s'il n'y a aucun relecteur |
+| **Relance de tâche qui dort** : tâches « En cours » sans activité depuis 14 jours | Une fois par jour à 10 h, au plus tous les 7 jours pour une même tâche | `#tableau` | Les personnes sur la tâche |
+
+À savoir :
+
+- Les heures sont celles de Paris et se règlent, comme les seuils, dans la section `[automatisations]` de
+  `config/projet.toml`. Après une modification : reconstruire et relancer (`docker compose up -d --build`).
+- Une personne n'est mentionnée que si son compte Discord est relié (section 3.5) ; sinon son prénom est écrit en
+  toutes lettres. Aucun message ne mentionne @everyone ni un rôle.
+- **Après une panne** : un récap manqué est rattrapé le jour même seulement ; un rappel d'échéance manqué est
+  rattrapé le lendemain (le texte dit alors « J-6 » et non « J-7 »), jamais plus tard.
+- **Au premier lancement**, le bot publie donc tout de suite ce qui est dû ce jour-là.
+- Rien ne part si le tableau de bord n'a pas réussi à lire GitLab depuis 15 minutes : mieux vaut un rappel en
+  retard qu'un rappel faux.
+- L'onglet **Projet** du tableau de bord, tuile « Automatisations », montre ce qui est prévu, les derniers envois,
+  et la raison si quelque chose ne part pas (bot déconnecté, salon introuvable, droit d'écriture manquant).
+- Pour voir les messages sans rien envoyer, sur un poste de développement : `make dev-apercu QUAND=2026-11-30T10:05`.
+

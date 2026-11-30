@@ -26,6 +26,10 @@ une idée, point hebdo, création des labels et jalons manquants ; bot Discord a
 `/moi`, `/issue`, `/lier`. Vérifiée contre un faux GitLab ; le bot n'a pas encore été connecté à Discord. Ce
 qu'il faut faire pour la mettre en service : [`docs/ETAT_ACTUEL.md`](docs/ETAT_ACTUEL.md).
 
+**Phase 3 (automatisations et transparence IA) écrite, pas encore déployée.** Récap du lundi, rappels d'échéance
+(J-30, J-14, J-7, J-1), relances de relecture et de tâches qui dorment ; onglet « IA » qui lit le registre d'usage
+de l'IA du dépôt du jeu. Les messages n'ont encore jamais été envoyés à un vrai Discord.
+
 ## Essayer sur son ordinateur
 
 Il faut Python 3.13, [uv](https://docs.astral.sh/uv/) et Node 22.
@@ -145,6 +149,7 @@ app/core/      Règles pures et testées : colonnes, calendrier, alertes, webhoo
 app/gitlab/    Client de l'API GitLab, synchro, cache en mémoire
 app/actions/   Le seul chemin d'écriture vers GitLab (tableau de bord et bot)
 app/bot/       Bot Discord : commandes, bouton « Je prends », annonces
+app/automations/  Récap du lundi, rappels d'échéance, relances
 app/web/       Routes, connexion, flux temps réel, en-têtes de sécurité
 app/store/     SQLite (état technique seulement)
 frontend/      Interface React + TypeScript
@@ -158,4 +163,5 @@ tests/
 1. **Lecture seule** — en ligne, à valider par le groupe.
 2. **Actions** : prendre une tâche, créer une idée, changer de colonne, point hebdo ; bot Discord — écrite,
    à déployer.
-3. **Automatisations et transparence IA** : récap hebdomadaire, rappels, vue « Transparence IA ».
+3. **Automatisations et transparence IA** : récap hebdomadaire, rappels, vue « Transparence IA » — écrite,
+   à déployer.

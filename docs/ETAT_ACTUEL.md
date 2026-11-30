@@ -1,6 +1,6 @@
 # État actuel
 
-Dernière mise à jour : **30 novembre 2026**, après l'écriture de la phase 2.
+Dernière mise à jour : **30 novembre 2026**, après l'écriture des phases 2 et 3.
 
 ## Où on en est
 
@@ -24,6 +24,21 @@ Ce que la phase 2 ajoute :
   l'interface passe en lecture seule et l'explique.
 - **Bot Discord** (`app/bot/`) : `/idee`, `/prends`, `/taches`, `/moi`, `/issue`, `/lier`, annonces dans
   `#tableau` avec bouton « Je prends » (`docs/DISCORD_SETUP.md` §3).
+
+**La phase 3 (automatisations et transparence IA) est écrite et poussée, pas encore déployée.** L'écran
+« Transparence IA » est vérifié de bout en bout contre le faux GitLab. Les automatisations sont testées sans
+Discord : aucun message n'est jamais parti vers un vrai serveur.
+
+Ce que la phase 3 ajoute :
+
+- **Automatisations** (`app/automations/`, réglages dans `[automatisations]` de `config/projet.toml`) :
+  récap du lundi à 9 h et rappels d'échéance à J-30, J-14, J-7 et J-1 dans `#annonces-projet` ; une fois par jour
+  à 10 h, relance des relectures en retard dans `#code` et des tâches qui dorment dans `#tableau`, en
+  mentionnant seulement les personnes concernées. Détail : `docs/DISCORD_SETUP.md` §4.
+- **Transparence IA** (onglet **IA**) : lecture du registre `docs/ai/AI_LOG.md` du dépôt du jeu et des commits
+  marqués `[IA]` (`docs/UX.md` §4.6). Le registre n'existe pas encore dans le dépôt du jeu : l'écran le dit et
+  rappelle le format.
+- **Onglet Projet** : tuile « Automatisations » (ce qui est prévu, derniers envois, raison si rien ne part).
 
 Ce qui existait déjà (phase 1) :
 
@@ -91,10 +106,28 @@ Captures : `docs/apercu/`. Elles montrent des données d'exemple.
 | Installation des dépendances comme dans l'image Docker (`uv sync --frozen --no-dev`, sans compilation, Python 3.13) | passe ; l'image elle-même n'a pas été construite (pas de Docker sur ce poste) |
 | Bot Discord sans Discord : logique des commandes, correspondance des comptes, détection des événements, mise en forme des messages, construction des six commandes et du bouton, démarrage qui échoue sans arrêter le serveur | passe (tests) |
 
+### Phase 3, sur le poste de développement (30 novembre 2026)
+
+| Vérification | Résultat |
+|---|---|
+| Tests Python (`make test`) | 420 passent (343 avant la phase 3) |
+| Style (`make lint`) et compilation de l'interface (`npm run build`) | passent |
+| Dans un navigateur, contre le faux GitLab : onglet **IA** (10 sessions, quatre niveaux, cinq membres reconnus, deux lignes à corriger avec leur raison, liens de journal vers GitLab, cinq commits marqués) | passe |
+| Registre retiré du faux GitLab, avec un webhook de poussée : l'écran passe à « Le registre n'existe pas encore » ; remis, il revient | passe |
+| Onglet Projet, tuile « Automatisations », sans jeton de bot : « à l'arrêt », la raison, et les envois prévus avec leur date | passe |
+| Détail d'une échéance : usage de l'IA sur la période | passe |
+| Règles des rappels, sans horloge : seuils exacts, rattrapage du lendemain, pas de rafale au premier démarrage, redémarrage, changement d'heure, minuit à Paris, répétition des relances, rien si GitLab n'a pas été lu depuis 15 minutes | passe (tests) |
+| Boucle des automatisations avec un bot simulé : un envoi n'est noté qu'après succès, un salon absent ou un bot déconnecté ne note rien et réessaie | passe (tests) |
+| Texte des messages (`make dev-apercu QUAND=…`), sur les données d'exemple et sur un projet vide | relu : cohérent dans les deux cas |
+| Graphiques de l'onglet IA : couleur des marques contrôlée par un validateur de palette (clarté et contraste sur le fond des tuiles) ; infobulle au survol et au clavier ; pas de débordement à 390 et 768 px | passe |
+
 ## Ce qui n'a pas pu être vérifié
 
 - **Le bot sur un vrai serveur Discord** : connexion, enregistrement des commandes, annonces dans `#tableau`,
-  bouton « Je prends ». Rien de cela n'a tourné contre Discord.
+  bouton « Je prends », récap, rappels et relances (mise en forme réelle, mentions, bouton-lien). Rien de cela
+  n'a tourné contre Discord.
+- **La lecture du registre et des commits sur le vrai GitLab** : aucun appel fait. Le dépôt du jeu ne contient
+  aujourd'hui qu'un `README.md`.
 - **Les écritures sur le vrai GitLab.** Deux points reposent sur la documentation de GitLab et non sur un essai :
   désassigner une issue avec `assignee_ids: [0]`, et la réponse exacte à la création d'un jalon qui existe déjà.
   **Plusieurs personnes sur une même issue** : la fiche du projet montre les champs de l'édition payante de
@@ -134,6 +167,13 @@ Captures : `docs/apercu/`. Elles montrent des données d'exemple.
    compte déjà relié ne peut pas être repris. Variante plus stricte possible : confirmer le lien en se connectant
    au tableau de bord avec son compte de l'école (à décider, voir « Questions encore ouvertes »).
 
+8. **Au premier déploiement, le bot publie tout de suite ce qui est dû** : les rappels d'échéance dont le seuil
+   tombe le jour même ou la veille (le 30 novembre : J-7 de la remise du CdST et J-14 de sa validation), le récap
+   si c'est un lundi après 9 h, et après 10 h les relances en attente. Un seuil dépassé de plus d'un jour n'est
+   jamais rattrapé.
+9. **Le récap du lundi part même si le projet est vide** : il dit alors que rien n'est en cours, rappelle la
+   prochaine échéance et liste les membres sans tâche.
+
 ## Décisions
 
 Validées par Arthur le 27 novembre : React + TypeScript, connexion par le GitLab de l'école avec écritures par le
@@ -157,7 +197,9 @@ Détail : `docs/DECISIONS.md`.
      des comptes reliés ; un compte qui manque se relie avec `/lier` ;
   4. accueil du tableau de bord, tuile « Mise en place » → **Créer dans GitLab** (labels et jalons) : ce sera la
      première écriture sur le vrai projet ;
-  5. **fait le 30 novembre par Arthur** : dans GitLab, intégration *Discord Notifications*, les événements de
+  5. vérifier que le rôle du bot peut **écrire dans `#code` et `#annonces-projet`**, pas seulement dans
+     `#tableau` (sinon la tuile « Automatisations » de l'onglet Projet le signale) ;
+  6. **fait le 30 novembre par Arthur** : dans GitLab, intégration *Discord Notifications*, les événements de
      tâches sont décochés (*A work item is created, closed, or reopened*, et sa variante *confidential*), pour ne
      pas avoir chaque annonce en double dans `#tableau`. Conséquence : tant que le bot n'est pas en service, plus
      rien n'annonce les nouvelles tâches dans Discord.
@@ -178,10 +220,8 @@ Les réponses par défaut de la session de cadrage sont appliquées. Restent à 
 
 ## Prochaine étape
 
-1. **Mise en service de la phase 2** par Arthur (liste ci-dessus), puis essai réel : créer les labels et jalons,
-   noter une idée, la prendre depuis Discord, vérifier l'annonce dans `#tableau`.
+1. **Mise en service des phases 2 et 3** par Arthur (liste ci-dessus) : elles se déploient ensemble.
 2. Démonstration au groupe : chaque membre se connecte avec son compte de l'école et relie son compte Discord.
-3. Restent de la phase 2 d'après `docs/UX.md` §6 : la palette de commandes (`Ctrl/⌘ K`) et le raccourci `P`,
-   pas commencés.
-4. **Phase 3** : récap du lundi, rappels d'échéance, relances de relecture et de tâches qui dorment, vue
-   « Transparence IA ».
+3. Dans le dépôt du jeu : créer `docs/ai/AI_LOG.md` (le format est rappelé dans l'onglet **IA**).
+4. Restent, d'après `docs/UX.md` §6 : la palette de commandes (`Ctrl/⌘ K`) et le raccourci `P`, pas commencés.
+5. Hors périmètre, prévu par l'architecture : la commande `/resume` (`docs/ARCHITECTURE.md` §10).

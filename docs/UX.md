@@ -259,6 +259,11 @@ donne tout le détail sans avoir à survoler quoi que ce soit.
 - **Pipelines** : seuls les échecs sur `main` et le retour à la normale sont annoncés.
 - **Mentions** : une personne n'est mentionnée que si on attend quelque chose d'elle (relecture, tâche dormante).
 
+Tel que construit en phase 3 : récap du lundi et rappels d'échéance dans `#annonces-projet`, sans mention ;
+relances quotidiennes groupées (un message par salon) dans `#code` et `#tableau`, qui mentionnent seulement les
+personnes dont on attend quelque chose. Les merge requests et les pipelines restent annoncés par l'intégration
+native de GitLab. Détail : `docs/DISCORD_SETUP.md` §4.
+
 Tel que construit en phase 2 : le message d'une tâche est bien modifié au fil de sa vie ; le bouton « Je prends »
 n'apparaît que sous une tâche « À faire » sans personne ; au-delà de huit annonces d'un coup, un seul message de
 synthèse ; le bot ne mentionne encore personne. Détail : `docs/DISCORD_SETUP.md` §3.

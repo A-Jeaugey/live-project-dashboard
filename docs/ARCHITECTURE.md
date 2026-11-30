@@ -81,7 +81,7 @@ app/
   store/         SQLite
   actions/       Prendre, créer une idée, déplacer, mise en place : le seul chemin d'écriture
   bot/           Bot Discord : commandes slash, bouton « Je prends », annonces de #tableau
-  automations/   (phase 3) Récap hebdomadaire, rappels
+  automations/   Récap hebdomadaire, rappels d'échéance, relances : boucle et texte des messages
 frontend/        Application React
 config/          Réglages non secrets (calendrier, membres, labels, seuils)
 dev/             Faux GitLab pour le développement
@@ -152,6 +152,35 @@ Tel que construit (phase 2) :
 
 Le système fonctionne donc dès le premier lancement, avant même que le serveur soit joignable depuis l'école.
 
+### 4.4 Automatisations (phase 3)
+
+- **Quoi et quand** : fonctions pures de `app/core/reminders.py`. Elles reçoivent l'instantané, l'heure et la
+  liste de ce qui est déjà parti, et rendent ce qui est dû. Aucune horloge cachée : tout se teste avec une date.
+  - *Récap* : clé `recap:<année>-W<semaine>`, dû le jour et à partir de l'heure réglés, rattrapé le jour même
+    seulement.
+  - *Rappel d'échéance* : clé `deadline:<clé>:J-<seuil>`, dû le jour du seuil ou le lendemain ; le texte donne le
+    nombre de jours réel. Deux seuils dus en même temps pour une échéance ne donnent qu'un message.
+  - *Relances* : une vérification par jour (clé de passage `nudges:<date>`) ; une merge request ou une tâche n'est
+    pas relancée plus souvent que le délai réglé.
+  - Rien n'est dû si la dernière lecture réussie de GitLab a plus de 15 minutes.
+- **Le texte** : `app/automations/messages.py`, indépendant de Discord.
+- **La boucle** : `app/automations/runner.py`, un passage par minute, lancée seulement si le bot est configuré.
+  Un envoi n'est noté dans `sent_reminders` qu'après le succès de Discord ; bot déconnecté ou salon introuvable :
+  rien n'est noté, nouvel essai au passage suivant. Une erreur n'arrête ni la boucle ni le serveur.
+- **Mentions** : seules les personnes dont le compte Discord est relié sont mentionnées, et le message n'autorise
+  que ces identifiants (jamais @everyone ni un rôle).
+- **État** : `Snapshot.automations` (activé ou non, raison, envois prévus, derniers envois), affiché dans
+  l'onglet Projet.
+
+### 4.5 Registre d'usage de l'IA (phase 3)
+
+Le serveur lit `docs/ai/AI_LOG.md` et les 200 derniers commits de la branche par défaut du dépôt du jeu, à chaque
+relecture complète et à chaque webhook de poussée, et garde le résultat en mémoire (`GET /api/ai-log`). Le
+parseur (`app/core/ailog.py`) est pur : une ligne mal formée est signalée avec son numéro et sa raison sans
+bloquer les autres. Les liens du registre ne sont suivis que s'ils pointent vers le dépôt ou vers une adresse
+http(s). Si GitLab ne répond pas, la dernière lecture réussie reste affichée. L'outil n'écrit jamais dans ce
+fichier.
+
 ## 5. Authentification et autorisations
 
 ### 5.1 Connexion au dashboard (proposition)
@@ -211,7 +240,7 @@ Aucune donnée de tâche. Seulement de l'état technique, dans un fichier SQLite
 | Table | Contenu | Pourquoi |
 |---|---|---|
 | `discord_links` | identifiant Discord ↔ nom d'utilisateur GitLab, et origine du lien (pseudo ou `/lier`) | `/prends`, `/idee`, `/moi` |
-| `sent_reminders` | clé du rappel, date d'envoi (phase 3, pas encore créée) | Ne pas renvoyer un rappel après un redémarrage |
+| `sent_reminders` | clé du rappel, type, libellé, salon, date d'envoi | Ne pas renvoyer un rappel après un redémarrage ; afficher les derniers envois |
 | `discord_messages` | issue ↔ message Discord de `#tableau` | Mettre à jour un message au lieu d'en publier un autre |
 | `kv` | réglages d'exécution (date du dernier webhook, etc.) | Diagnostic |
 
