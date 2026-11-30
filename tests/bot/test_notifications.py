@@ -153,6 +153,14 @@ def test_carte_d_une_idee_sans_bouton():
     assert spec.take_iid is None
 
 
+def test_message_quand_quelqu_un_rejoint_une_tache_deja_prise():
+    target = issue(12, "doing", ["theo.wu", "louis.landanger"])
+    event = IssueEvent("taken", 12, ("louis.landanger",))
+    spec = issue_message(target, event=event, full=False, first_name=first_name, base_url=BASE)
+    assert spec.card.header == "Rejointe par Louis"
+    assert spec.card.description == "**En cours** · Théo et Louis"
+
+
 def test_message_modifie_apres_la_prise():
     target = issue(12, "doing", ["theo.wu", "louis.landanger"])
     event = IssueEvent("taken", 12, ("theo.wu", "louis.landanger"))

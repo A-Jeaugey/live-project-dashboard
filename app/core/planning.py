@@ -32,17 +32,10 @@ COLUMN_LABEL_DESCRIPTIONS: dict[ColumnKey, str] = {
 class PlanningError(Exception):
     """Action impossible telle que demandée. `code` reprend les codes d'erreur du contrat."""
 
-    def __init__(
-        self,
-        code: Literal["invalid", "taken"],
-        detail: str,
-        *,
-        assignees: Sequence[str] | None = None,
-    ) -> None:
+    def __init__(self, code: Literal["invalid"], detail: str) -> None:
         super().__init__(detail)
         self.code = code
         self.detail = detail
-        self.assignees = list(assignees) if assignees is not None else None
 
 
 # --- Déplacement d'une issue ------------------------------------------------------------------------
@@ -70,7 +63,6 @@ def plan_move(
     target: ColumnKey,
     actor: str,
     assignee: str | None,
-    force: bool,
     column_labels: ColumnLabels,
     label_names: Mapping[str, str] | None = None,
 ) -> MovePlan:
@@ -78,51 +70,27 @@ def plan_move(
 
     Règles (voir `docs/UX.md` §7.2) :
     - « idea » et « todo » : le label de la colonne seul, plus aucune personne assignée ;
-    - « doing » : le label de la colonne seul ; avec `assignee`, cette personne (conflit si quelqu'un d'autre
-      a déjà la tâche, sauf `force`) ; sans `assignee`, les personnes déjà assignées, ou l'auteur de l'action
-      s'il n'y a personne ;
+    - « doing » : le label de la colonne seul ; avec `assignee`, cette personne **rejoint** celles qui ont
+      déjà la tâche (personne n'est retiré) ; sans `assignee`, les personnes déjà assignées, ou l'auteur de
+      l'action s'il n'y a personne ;
     - « done » : fermer l'issue, sans toucher aux labels ni à l'assignation ;
     - depuis une issue fermée vers une autre colonne : la rouvrir, avec les labels de la colonne d'arrivée.
-    Si l'issue est déjà dans l'état voulu, le plan est vide : rien à écrire.
 
+    Si l'issue est déjà dans l'état voulu, le plan est vide : rien à écrire.
     `label_names` donne le nom exact des labels existants dans GitLab (clé : forme normalisée), pour
     réutiliser leur graphie plutôt que celle de la configuration.
     """
     current_assignees = list(assignees)
-
     if target == "done":
         return MovePlan(state_event=None if closed else "close")
 
-    wanted: dict[ColumnKey, str] = {
-        "idea": column_labels.idea,
-        "todo": column_labels.todo,
-        "doing": column_labels.doing,
-    }
-    target_label = wanted[target]
-    other_labels = {normalize_label(name) for key, name in wanted.items() if key != target}
-
-    present = {normalize_label(label) for label in labels}
-    names = label_names or {}
-    add_labels = (
-        []
-        if normalize_label(target_label) in present
-        else [names.get(normalize_label(target_label), target_label)]
-    )
-    remove_labels = [label for label in labels if normalize_label(label) in other_labels]
+    add_labels, remove_labels = _column_label_changes(labels, target, column_labels, label_names)
 
     new_assignees: list[str] | None
     if target in ("idea", "todo"):
         new_assignees = [] if current_assignees else None
     elif assignee is not None:
-        others = [person for person in current_assignees if person != assignee]
-        if assignee in current_assignees and not others:
-            new_assignees = None
-        elif current_assignees and assignee not in current_assignees and not force:
-            raise PlanningError(
-                "taken", "Cette tâche est déjà prise par quelqu'un d'autre.", assignees=current_assignees
-            )
-        else:
-            new_assignees = [assignee]
+        new_assignees = None if assignee in current_assignees else [*current_assignees, assignee]
     else:
         new_assignees = None if current_assignees else [actor]
 
@@ -132,6 +100,61 @@ def plan_move(
         assignees=new_assignees,
         state_event="reopen" if closed else None,
     )
+
+
+def plan_leave(
+    *,
+    labels: Sequence[str],
+    assignees: Sequence[str],
+    closed: bool,
+    person: str,
+    column_labels: ColumnLabels,
+    label_names: Mapping[str, str] | None = None,
+) -> MovePlan:
+    """Retire `person` d'une issue, sans toucher aux autres personnes.
+
+    Si elle était la dernière et que la tâche était « En cours », la tâche repart dans « À faire » dans la
+    même modification : une tâche en cours a toujours quelqu'un. Si la personne n'est pas sur la tâche,
+    le plan est vide.
+    """
+    current_assignees = list(assignees)
+    if person not in current_assignees:
+        return MovePlan()
+    remaining = [someone for someone in current_assignees if someone != person]
+    if remaining or closed:
+        return MovePlan(assignees=remaining)
+    column = current_column(
+        labels=labels, assignees=current_assignees, closed=closed, column_labels=column_labels
+    )
+    if column != "doing":
+        return MovePlan(assignees=[])
+    add_labels, remove_labels = _column_label_changes(labels, "todo", column_labels, label_names)
+    return MovePlan(add_labels=add_labels, remove_labels=remove_labels, assignees=[])
+
+
+def _column_label_changes(
+    labels: Sequence[str],
+    target: ColumnKey,
+    column_labels: ColumnLabels,
+    label_names: Mapping[str, str] | None,
+) -> tuple[list[str], list[str]]:
+    """Labels à ajouter et à retirer pour que l'issue ne porte que le label de la colonne `target`."""
+    wanted: dict[ColumnKey, str] = {
+        "idea": column_labels.idea,
+        "todo": column_labels.todo,
+        "doing": column_labels.doing,
+    }
+    target_label = wanted[target]
+    other_labels = {normalize_label(name) for key, name in wanted.items() if key != target}
+    present = {normalize_label(label) for label in labels}
+    names = label_names or {}
+    add_labels = (
+        []
+        if normalize_label(target_label) in present
+        else [names.get(normalize_label(target_label), target_label)]
+    )
+    remove_labels = [label for label in labels if normalize_label(label) in other_labels]
+    return add_labels, remove_labels
 
 
 def current_column(

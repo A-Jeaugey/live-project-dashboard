@@ -67,10 +67,11 @@ function IssueActions({ iid }: { iid: number }) {
   const mine = issue.assignees.includes(m.me.username);
   const others = issue.assignees.filter((u) => u !== m.me.username);
 
-  let primary: { label: string; run: () => void } | null = null;
+  // Une tâche peut être à plusieurs : on la rejoint, on ne la prend à personne.
+  let primary: { label: string; run: () => void };
   if (issue.column === "done") primary = { label: "Rouvrir dans « À faire »", run: () => void actions.move(iid, "todo") };
-  else if (issue.column === "doing" && mine) primary = { label: "Rendre la tâche", run: () => void actions.release(iid) };
-  else if (issue.column === "doing" && others.length > 0) primary = { label: "Reprendre la tâche", run: () => void actions.take(iid) };
+  else if (mine) primary = { label: others.length > 0 ? "Me retirer" : "Rendre la tâche", run: () => void actions.leave(iid) };
+  else if (others.length > 0) primary = { label: "Je m'y mets aussi", run: () => void actions.take(iid) };
   else primary = { label: "Je prends", run: () => void actions.take(iid) };
 
   return (
@@ -103,23 +104,31 @@ function IssueActions({ iid }: { iid: number }) {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] text-muted">Attribuer à</span>
-        {m.snap.members.map((member) => (
-          <button
-            key={member.username}
-            type="button"
-            className="who"
-            title={`Attribuer à ${member.first_name}`}
-            aria-label={`Attribuer à ${member.first_name}`}
-            aria-pressed={issue.column === "doing" && issue.assignees.includes(member.username)}
-            disabled={busy}
-            onClick={() => void actions.move(iid, "doing", { assignee: member.username })}
-          >
-            <Agent username={member.username} size={26} />
-          </button>
-        ))}
-      </div>
+      {issue.column !== "done" && (
+        <div role="group" aria-label="Qui est dessus" className="flex flex-wrap items-center gap-2">
+          <span className="text-[13px] text-muted">Qui est dessus</span>
+          {m.snap.members.map((member) => {
+            const on = issue.assignees.includes(member.username);
+            return (
+              <button
+                key={member.username}
+                type="button"
+                className="who"
+                title={on ? `Retirer ${member.first_name}` : `Ajouter ${member.first_name}`}
+                aria-label={on ? `Retirer ${member.first_name}` : `Ajouter ${member.first_name}`}
+                aria-pressed={on}
+                disabled={busy}
+                onClick={() =>
+                  void (on ? actions.leave(iid, member.username) : actions.move(iid, "doing", { assignee: member.username, quiet: true }))
+                }
+              >
+                <Agent username={member.username} size={26} />
+              </button>
+            );
+          })}
+          <span className="text-[12px] text-faint">plusieurs possibles</span>
+        </div>
+      )}
     </section>
   );
 }
@@ -219,7 +228,7 @@ export function IssueSheet() {
             <IssueActions iid={issue.iid} />
 
             <dl className="rounded-2xl bg-tile2/60 px-4 py-1.5">
-              <Field label="Responsable">
+              <Field label={issue.assignees.length > 1 ? "Responsables" : "Responsable"}>
                 {issue.assignees.length > 0 ? (
                   issue.assignees.map((username) => (
                     <span key={username} className="flex items-center gap-2">

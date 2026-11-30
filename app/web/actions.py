@@ -13,10 +13,10 @@ from app.core.models import ActionError as ActionErrorBody
 from app.core.models import (
     ActionResult,
     IdeaRequest,
+    LeaveRequest,
     MoveRequest,
     SetupRequest,
     SetupResult,
-    TakeRequest,
 )
 from app.web.auth import current_user
 
@@ -30,16 +30,19 @@ def _actions(request: Request) -> Actions:
 
 
 @router.post("/issues/{iid}/take")
-async def take(iid: int, request: Request, user: User, body: TakeRequest | None = None) -> ActionResult:
-    force = body.force if body is not None else False
-    return await _actions(request).take(iid, actor=str(user["username"]), force=force)
+async def take(iid: int, request: Request, user: User) -> ActionResult:
+    return await _actions(request).take(iid, actor=str(user["username"]))
+
+
+@router.post("/issues/{iid}/leave")
+async def leave(iid: int, request: Request, user: User, body: LeaveRequest | None = None) -> ActionResult:
+    person = body.assignee if body is not None else None
+    return await _actions(request).leave(iid, actor=str(user["username"]), person=person)
 
 
 @router.post("/issues/{iid}/move")
 async def move(iid: int, body: MoveRequest, request: Request, user: User) -> ActionResult:
-    return await _actions(request).move(
-        iid, body.column, actor=str(user["username"]), assignee=body.assignee, force=body.force
-    )
+    return await _actions(request).move(iid, body.column, actor=str(user["username"]), assignee=body.assignee)
 
 
 @router.post("/ideas")
@@ -55,7 +58,7 @@ async def setup(body: SetupRequest, request: Request, user: User) -> SetupResult
 
 
 def error_response(error: ActionError) -> JSONResponse:
-    body = ActionErrorBody(detail=error.detail, code=error.code, assignees=error.assignees)
+    body = ActionErrorBody(detail=error.detail, code=error.code)
     return JSONResponse(body.model_dump(exclude_none=True), status_code=error.status)
 
 

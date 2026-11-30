@@ -22,6 +22,7 @@ from app.core.planning import (
     missing_labels,
     move_payload,
     parse_idea,
+    plan_leave,
     plan_move,
     plan_setup,
 )
@@ -38,7 +39,6 @@ HTTP_STATUS: dict[ActionErrorCode, int] = {
     "read_only": 403,
     "forbidden": 403,
     "not_found": 404,
-    "taken": 409,
     "setup_needed": 409,
     "gitlab": 502,
 }
@@ -52,11 +52,10 @@ FORBIDDEN_WRITE = (
 class ActionError(Exception):
     """Échec d'une action, prêt à être montré à la personne : message en français et code du contrat."""
 
-    def __init__(self, code: ActionErrorCode, detail: str, *, assignees: list[str] | None = None) -> None:
+    def __init__(self, code: ActionErrorCode, detail: str) -> None:
         super().__init__(detail)
         self.code: ActionErrorCode = code
         self.detail = detail
-        self.assignees = assignees
 
     @property
     def status(self) -> int:
@@ -78,10 +77,6 @@ class Actions:
             if member.gitlab == username:
                 return member.first_name
         return username
-
-    def _names(self, usernames: list[str]) -> str:
-        names = [self.first_name(u) for u in usernames]
-        return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " et " + names[-1]
 
     def _require_write(self) -> None:
         capabilities = self.sync.capabilities
@@ -124,6 +119,15 @@ class Actions:
 
     # --- actions ----------------------------------------------------------------------------------
 
+    async def _read_issue(self, iid: int) -> tuple[dict[str, Any], list[str], list[str], bool]:
+        """L'issue lue dans GitLab à l'instant : (brute, labels, personnes assignées, fermée ?)."""
+        raw_issue = await self._gitlab(self.sync.client.issue(iid), f"#{iid}")
+        if raw_issue is None:
+            raise ActionError("not_found", f"La tâche #{iid} n'existe pas dans GitLab.")
+        labels = [str(label) for label in raw_issue.get("labels") or []]
+        assignees = [str(a["username"]) for a in raw_issue.get("assignees") or [] if a and a.get("username")]
+        return raw_issue, labels, assignees, raw_issue.get("state") == "closed"
+
     async def move(
         self,
         iid: int,
@@ -131,7 +135,6 @@ class Actions:
         *,
         actor: str,
         assignee: str | None = None,
-        force: bool = False,
     ) -> ActionResult:
         """Place une issue dans une colonne (voir `app.core.planning.plan_move`)."""
         self._require_write()
@@ -141,15 +144,7 @@ class Actions:
             )
 
         async with self._lock:
-            raw_issue = await self._gitlab(self.sync.client.issue(iid), f"#{iid}")
-            if raw_issue is None:
-                raise ActionError("not_found", f"La tâche #{iid} n'existe pas dans GitLab.")
-
-            labels = [str(label) for label in raw_issue.get("labels") or []]
-            assignees = [
-                str(a["username"]) for a in raw_issue.get("assignees") or [] if a and a.get("username")
-            ]
-            closed = raw_issue.get("state") == "closed"
+            raw_issue, labels, assignees, closed = await self._read_issue(iid)
             try:
                 plan = plan_move(
                     labels=labels,
@@ -158,19 +153,11 @@ class Actions:
                     target=column,
                     actor=actor,
                     assignee=assignee if column == "doing" else None,
-                    force=force,
                     column_labels=self._column_labels,
                     label_names=label_names_by_key(self.sync.raw.labels),
                 )
                 payload = move_payload(plan, self._user_ids())
             except PlanningError as exc:
-                if exc.code == "taken":
-                    taken_by = exc.assignees or []
-                    raise ActionError(
-                        "taken",
-                        f"#{iid} est déjà prise par {self._names(taken_by)}.",
-                        assignees=taken_by,
-                    ) from exc
                 raise ActionError("invalid", exc.detail) from exc
 
             if not payload:
@@ -190,9 +177,45 @@ class Actions:
             )
             return await self._result(iid, updated if isinstance(updated, dict) else None)
 
-    async def take(self, iid: int, *, actor: str, force: bool = False) -> ActionResult:
-        """S'assigner une tâche et la passer « En cours »."""
-        return await self.move(iid, "doing", actor=actor, assignee=actor, force=force)
+    async def take(self, iid: int, *, actor: str) -> ActionResult:
+        """Se mettre sur une tâche et la passer « En cours ». Les personnes déjà dessus y restent."""
+        return await self.move(iid, "doing", actor=actor, assignee=actor)
+
+    async def leave(self, iid: int, *, actor: str, person: str | None = None) -> ActionResult:
+        """Retirer quelqu'un d'une tâche (par défaut soi-même), sans toucher aux autres.
+
+        Si c'était la dernière personne d'une tâche « En cours », la tâche repart dans « À faire ».
+        """
+        self._require_write()
+        who = person or actor
+        async with self._lock:
+            raw_issue, labels, assignees, closed = await self._read_issue(iid)
+            plan = plan_leave(
+                labels=labels,
+                assignees=assignees,
+                closed=closed,
+                person=who,
+                column_labels=self._column_labels,
+                label_names=label_names_by_key(self.sync.raw.labels),
+            )
+            if plan.add_labels:
+                self._require_labels(plan.add_labels)
+            try:
+                payload = move_payload(plan, self._user_ids())
+            except PlanningError as exc:
+                raise ActionError("invalid", exc.detail) from exc
+            if not payload:
+                return await self._result(iid, raw_issue)
+
+            updated = await self._gitlab(self.sync.client.update_issue(iid, payload), f"#{iid}")
+            log.info(
+                "Écriture GitLab : %s retire %s de #%s%s",
+                actor,
+                who,
+                iid,
+                " (plus personne : retour dans « À faire »)" if plan.add_labels else "",
+            )
+            return await self._result(iid, updated if isinstance(updated, dict) else None)
 
     async def create_idea(
         self, text: str, *, actor: str, domain: str | None = None, source: Source = "dashboard"

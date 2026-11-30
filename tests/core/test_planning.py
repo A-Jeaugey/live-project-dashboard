@@ -19,6 +19,7 @@ from app.core.planning import (
     missing_labels,
     move_payload,
     parse_idea,
+    plan_leave,
     plan_move,
     plan_setup,
 )
@@ -36,7 +37,6 @@ def move(
     target,
     actor="arthur.jeaugey",
     assignee=None,
-    force=False,
     names=None,
 ):
     return plan_move(
@@ -46,7 +46,6 @@ def move(
         target=target,
         actor=actor,
         assignee=assignee,
-        force=force,
         column_labels=COLUMNS,
         label_names=names,
     )
@@ -60,25 +59,47 @@ def test_prendre_une_tache_a_faire_libre():
     assert plan == MovePlan(add_labels=["En cours"], remove_labels=["À faire"], assignees=["arthur.jeaugey"])
 
 
-def test_prendre_une_tache_deja_prise_par_quelqu_un_d_autre_est_un_conflit():
-    with pytest.raises(PlanningError) as error:
-        move(["En cours"], ["theo.wu"], target="doing", assignee="arthur.jeaugey")
-    assert error.value.code == "taken"
-    assert error.value.assignees == ["theo.wu"]
-
-
-def test_forcer_remplace_la_personne_assignee():
-    plan = move(["En cours"], ["theo.wu"], target="doing", assignee="arthur.jeaugey", force=True)
-    assert plan == MovePlan(assignees=["arthur.jeaugey"])
+def test_prendre_une_tache_deja_prise_la_partage():
+    plan = move(["En cours"], ["theo.wu"], target="doing", assignee="arthur.jeaugey")
+    assert plan == MovePlan(assignees=["theo.wu", "arthur.jeaugey"])
 
 
 def test_prendre_une_tache_qu_on_a_deja_ne_change_rien():
     assert move(["En cours"], ["arthur.jeaugey"], target="doing", assignee="arthur.jeaugey").is_noop
 
 
-def test_prendre_une_tache_partagee_avec_soi_garde_seulement_soi():
-    plan = move(["En cours"], ["arthur.jeaugey", "theo.wu"], target="doing", assignee="arthur.jeaugey")
-    assert plan == MovePlan(assignees=["arthur.jeaugey"])
+def test_prendre_une_tache_partagee_ou_l_on_est_deja_ne_retire_personne():
+    assert move(
+        ["En cours"], ["arthur.jeaugey", "theo.wu"], target="doing", assignee="arthur.jeaugey"
+    ).is_noop
+
+
+# --- plan_leave ---------------------------------------------------------------------------------
+
+
+def leave(labels, assignees, person="arthur.jeaugey", *, closed=False):
+    return plan_leave(
+        labels=list(labels), assignees=list(assignees), closed=closed, person=person, column_labels=COLUMNS
+    )
+
+
+def test_se_retirer_d_une_tache_partagee_laisse_les_autres_en_cours():
+    plan = leave(["En cours", "son"], ["theo.wu", "arthur.jeaugey"])
+    assert plan == MovePlan(assignees=["theo.wu"])
+
+
+def test_le_dernier_a_se_retirer_renvoie_la_tache_dans_a_faire():
+    plan = leave(["En cours", "son"], ["arthur.jeaugey"])
+    assert plan == MovePlan(add_labels=["À faire"], remove_labels=["En cours"], assignees=[])
+
+
+def test_se_retirer_d_une_tache_ou_l_on_n_est_pas_ne_change_rien():
+    assert leave(["En cours"], ["theo.wu"]).is_noop
+
+
+def test_se_retirer_hors_de_en_cours_ne_touche_pas_aux_labels():
+    assert leave(["À faire"], ["arthur.jeaugey"]) == MovePlan(assignees=[])
+    assert leave(["En cours"], ["arthur.jeaugey"], closed=True) == MovePlan(assignees=[])
 
 
 def test_glisser_en_cours_sans_personne_assigne_l_auteur_de_l_action():

@@ -63,7 +63,7 @@ def test_commandes_du_serveur(bot):
     assert idee["texte"].required and not idee["domaine"].required
     lier = commands["lier"].parameters[0]
     assert (lier.choices[0].name, lier.choices[0].value) == ("Arthur", "arthur.jeaugey")
-    assert {p.name for p in commands["prends"].parameters} == {"numero", "forcer"}
+    assert {p.name for p in commands["prends"].parameters} == {"numero"}
 
 
 def test_bouton_persistant():

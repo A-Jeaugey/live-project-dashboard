@@ -4,7 +4,7 @@ Une ligne par décision structurante. Statuts : **Imposée** (vient du cahier de
 validation du groupe), **Validée**, **Abandonnée**. Une décision validée ne se modifie pas : on en ajoute une
 nouvelle qui la remplace.
 
-Dernière mise à jour : 27 novembre 2026, après les réponses d'Arthur.
+Dernière mise à jour : 30 novembre 2026.
 
 « Validée » : réponse explicite d'Arthur. « Validée par défaut » : Arthur a dit de continuer avec la proposition,
 sans se prononcer point par point. Les autres membres du groupe ne se sont pas encore exprimés.
@@ -32,3 +32,4 @@ sans se prononcer point par point. Les autres membres du groupe ne se sont pas e
 | D-019 | Système graphique « terminal » : noir, vert fluo, Archivo du très large au très étroit, libellés en capitales, sections numérotées | Abandonnée | Jugé « AI slop », ni moderne ni original | — |
 | D-020 | Plan de l'étage en page d'accueil | Abandonnée | Jugé bizarre et inutile par Arthur ; remplacé par « temps contre tâches » et « qui fait quoi » | — |
 | D-021 | Interface en tuiles sur fond graphite : tuile vedette avec anneaux temps / tâches, widgets, navigation en pastilles, Geist (voir `docs/UX.md` §8) | Validée | Choisie par Arthur parmi trois maquettes, en demandant un fond moins clair que la maquette | Maquettes « produit sombre » et « clair épuré » |
+| D-022 | Une tâche peut avoir plusieurs personnes : prendre une tâche déjà prise, c'est la rejoindre. On ne retire que soi-même sans confirmation ; la dernière personne qui se retire d'une tâche « En cours » la renvoie dans « À faire » | Validée | Demandé par Arthur le 30 novembre : travailler à plusieurs sur une tâche plutôt que se la reprendre. L'instance de l'école autorise plusieurs personnes par issue | Remplacer la personne après confirmation (première version de la phase 2) ; refuser |

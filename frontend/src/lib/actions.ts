@@ -9,6 +9,7 @@ import type {
   ColumnKey,
   IdeaRequest,
   Issue,
+  LeaveRequest,
   MoveRequest,
   SetupRequest,
   SetupResult,
@@ -20,23 +21,21 @@ import { COLUMN_NAMES } from "./voice";
 export class ActionFailure extends Error {
   status: number;
   code: ActionErrorCode;
-  assignees: string[];
   constructor(status: number, body: Partial<ActionError>) {
     super(body.detail ?? "L'action a échoué.");
     this.status = status;
     this.code = body.code ?? (status === 403 ? "forbidden" : status === 404 ? "not_found" : "gitlab");
-    this.assignees = body.assignees ?? [];
   }
 }
 
-async function post<T>(url: string, body: unknown): Promise<T> {
+async function post<T>(url: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new ActionFailure(0, { detail: "Le serveur ne répond pas. Vérifie ta connexion.", code: "gitlab" });
@@ -86,7 +85,7 @@ function applyResult(qc: QueryClient, result: ActionResult) {
 
 /**
  * Les actions de la phase 2. Chacune s'affiche tout de suite à l'écran, puis est confirmée ou annulée selon la
- * réponse de GitLab. Un conflit (tâche déjà prise) demande une confirmation avant de forcer.
+ * réponse de GitLab. Une tâche peut être à plusieurs : la prendre quand quelqu'un l'a déjà, c'est la rejoindre.
  */
 export function useActions() {
   const qc = useQueryClient();
@@ -119,15 +118,33 @@ export function useActions() {
     if (column === "done") return { column, closed_at: new Date().toISOString(), stale_days: null };
     if (column === "doing") {
       const who = assignee ?? (issue.assignees.length > 0 ? null : m.me.username);
-      return { column, closed_at: null, assignees: who ? [who] : issue.assignees, flags: [] };
+      const assignees = who && !issue.assignees.includes(who) ? [...issue.assignees, who] : issue.assignees;
+      return { column, closed_at: null, assignees, flags: [] };
     }
     return { column, closed_at: null, assignees: [], stale_days: null, flags: [] };
+  };
+
+  /** Envoie une action sur une issue : affichage immédiat, puis confirmation ou retour en arrière. */
+  const run = async (iid: number, patch: Partial<Issue>, send: () => Promise<ActionResult>) => {
+    const before = patchIssue(qc, iid, patch);
+    mark(iid, true);
+    try {
+      const result = await send();
+      applyResult(qc, result);
+      return result;
+    } catch (error) {
+      if (before) qc.setQueryData(["snapshot"], before);
+      explain(error);
+      return null;
+    } finally {
+      mark(iid, false);
+    }
   };
 
   const move = async (
     iid: number,
     column: ColumnKey,
-    options: { assignee?: string | null; force?: boolean; quiet?: boolean; confirmed?: boolean } = {},
+    options: { assignee?: string | null; quiet?: boolean; confirmed?: boolean } = {},
   ) => {
     const issue = m.issue(iid);
     if (!issue) return null;
@@ -147,42 +164,63 @@ export function useActions() {
       });
       if (!ok) return null;
     }
-
-    const before = patchIssue(qc, iid, predict(issue, column, options.assignee));
-    mark(iid, true);
-    try {
-      const body: MoveRequest = { column, assignee: options.assignee ?? undefined, force: options.force };
-      const result = await post<ActionResult>(`/api/issues/${iid}/move`, body);
-      applyResult(qc, result);
-      if (!options.quiet) notify(`#${iid} → ${COLUMN_NAMES[result.issue.column]}`, "ok");
-      return result;
-    } catch (error) {
-      if (before) qc.setQueryData(["snapshot"], before);
-      if (error instanceof ActionFailure && error.code === "taken") {
-        const ok = await confirm({
-          title: `#${iid} est déjà prise`,
-          body: `${list(error.assignees.map(m.first)) || "Quelqu'un"} est déjà dessus. La lui retirer ?`,
-          confirm: "Reprendre quand même",
-          tone: "danger",
-        });
-        if (ok) return move(iid, column, { ...options, force: true });
-        return null;
-      }
-      explain(error);
-      return null;
-    } finally {
-      mark(iid, false);
-    }
-  };
-
-  const take = async (iid: number) => {
-    const result = await move(iid, "doing", { assignee: m.me.username, quiet: true });
-    if (result) notify(`Tu as pris #${iid}. Bon courage.`, "ok");
+    const body: MoveRequest = { column, assignee: options.assignee ?? undefined };
+    const result = await run(iid, predict(issue, column, options.assignee), () =>
+      post<ActionResult>(`/api/issues/${iid}/move`, body),
+    );
+    if (result && !options.quiet) notify(`#${iid} → ${COLUMN_NAMES[result.issue.column]}`, "ok");
     return result;
   };
 
-  /** Rendre une tâche : elle repart dans « À faire », sans personne. */
-  const release = (iid: number) => move(iid, "todo");
+  /** Se mettre sur une tâche. Si d'autres y sont déjà, on les rejoint : personne n'est retiré. */
+  const take = async (iid: number) => {
+    const issue = m.issue(iid);
+    if (!issue) return null;
+    if (!canWrite) {
+      notify(readOnlyReason, "error");
+      return null;
+    }
+    const result = await run(iid, predict(issue, "doing", m.me.username), () =>
+      post<ActionResult>(`/api/issues/${iid}/take`),
+    );
+    if (result) {
+      const others = result.issue.assignees.filter((u) => u !== m.me.username).map(m.first);
+      notify(others.length > 0 ? `Tu rejoins ${list(others)} sur #${iid}.` : `Tu as pris #${iid}. Bon courage.`, "ok");
+    }
+    return result;
+  };
+
+  /**
+   * Retirer quelqu'un d'une tâche (par défaut soi-même). Les autres restent ; si c'était la dernière personne
+   * d'une tâche en cours, elle repart dans « À faire ». Retirer quelqu'un d'autre demande une confirmation.
+   */
+  const leave = async (iid: number, who: string = m.me.username) => {
+    const issue = m.issue(iid);
+    if (!issue) return null;
+    if (!canWrite) {
+      notify(readOnlyReason, "error");
+      return null;
+    }
+    if (who !== m.me.username) {
+      const ok = await confirm({
+        title: `Retirer ${m.first(who)} de #${iid} ?`,
+        body: `${m.first(who)} ne sera plus sur « ${issue.title} ».`,
+        confirm: `Retirer ${m.first(who)}`,
+        tone: "danger",
+      });
+      if (!ok) return null;
+    }
+    const remaining = issue.assignees.filter((u) => u !== who);
+    const back = remaining.length === 0 && issue.column === "doing";
+    const patch: Partial<Issue> = back ? { assignees: [], column: "todo", stale_days: null } : { assignees: remaining };
+    const body: LeaveRequest = { assignee: who };
+    const result = await run(iid, patch, () => post<ActionResult>(`/api/issues/${iid}/leave`, body));
+    if (result) {
+      const name = who === m.me.username ? "Tu n'es" : `${m.first(who)} n'est`;
+      notify(back ? `#${iid} retourne dans « À faire ».` : `${name} plus sur #${iid}.`, "ok");
+    }
+    return result;
+  };
 
   const createIdea = async (request: IdeaRequest) => {
     if (!canWrite) {
@@ -221,5 +259,5 @@ export function useActions() {
     }
   };
 
-  return { canWrite, readOnlyReason, busy, move, take, release, createIdea, setup };
+  return { canWrite, readOnlyReason, busy, move, take, leave, createIdea, setup };
 }

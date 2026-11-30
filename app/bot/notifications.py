@@ -68,7 +68,7 @@ class NotificationPlan:
 
 
 def diff_issues(previous: Sequence[Issue] | None, current: Sequence[Issue]) -> list[IssueEvent]:
-    """Événements entre deux instantanés : créée, prise par X, rendue, fermée, rouverte.
+    """Événements entre deux instantanés : créée, prise ou rejointe par X, rendue, fermée, rouverte.
 
     Une issue donne au plus un événement ; une issue disparue n'en donne pas. Sans instantané précédent
     (premier chargement), il n'y a rien à annoncer.
@@ -184,7 +184,9 @@ def headline(issue: Issue, event: IssueEvent | None, first_name: Callable[[str],
         if event.kind == "opened":
             return "Nouvelle idée" if issue.column == "idea" else "Nouvelle tâche"
         if event.kind == "taken":
-            return f"Prise par {names(event.people, first_name)}"
+            # Quelqu'un était déjà dessus : la personne rejoint la tâche, elle ne la prend à personne.
+            joined = any(person not in event.people for person in issue.assignees)
+            return f"{'Rejointe' if joined else 'Prise'} par {names(event.people, first_name)}"
         if event.kind == "returned":
             return "Revenue dans À faire"
         if event.kind == "closed":

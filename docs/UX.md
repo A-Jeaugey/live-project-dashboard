@@ -70,7 +70,8 @@ Depuis le dashboard :
 
 Depuis Discord : cliquer **Je prends** sous la notification d'une nouvelle tâche, ou taper `/prends 12`.
 
-Si la tâche est déjà prise par quelqu'un d'autre, une confirmation est demandée avant de la reprendre.
+Si la tâche est déjà prise par quelqu'un d'autre, on la **rejoint** : une tâche peut avoir plusieurs personnes,
+et personne n'est retiré.
 
 ### 3.3 Noter une idée en quelques secondes
 
@@ -150,10 +151,12 @@ L'accueil est une grille de tuiles (« widgets ») :
     `I` partout ; un « #domaine » à la fin du texte pose le domaine.
   Chaque action s'affiche tout de suite, puis est confirmée ou annulée selon la réponse de GitLab. Si le token du
   serveur ne peut pas écrire, un bandeau « Lecture seule » l'explique et les boutons disparaissent.
-- **Détail d'une tâche** (panneau latéral) : « Je prends » / « Rendre la tâche » / « Reprendre la tâche » /
-  « Rouvrir », « Marquer fait » (après confirmation), changement de colonne, « Attribuer à » un membre, puis
-  domaine, échéance, cases cochées, nom de branche à copier, merge requests, description et commentaires.
-- Reprendre une tâche déjà prise par quelqu'un d'autre demande une confirmation.
+- **Détail d'une tâche** (panneau latéral) : « Je prends », « Je m'y mets aussi » si quelqu'un l'a déjà,
+  « Me retirer » ou « Rendre la tâche » si j'y suis, « Rouvrir », « Marquer fait » (après confirmation),
+  changement de colonne, rangée « Qui est dessus » (un clic ajoute ou retire un membre), puis domaine, échéance,
+  cases cochées, nom de branche à copier, merge requests, description et commentaires.
+- **Une tâche peut être à plusieurs.** Prendre une tâche déjà prise, c'est la rejoindre : personne n'est retiré.
+  Retirer quelqu'un d'autre que soi demande une confirmation.
 
 Règles de colonnes et de déplacement : voir section 7.
 
@@ -217,7 +220,8 @@ Ouvert depuis « Point hebdo → » (accueil, tuile Équipe) et depuis le tablea
 |---|---|---|---|
 | Voir l'état du projet | Aujourd'hui | Récap du lundi | Le dashboard pour le détail, Discord pour ne rien rater |
 | Noter une idée | `I` + Entrée | `/idee` | L'idée vient souvent en pleine discussion : il faut pouvoir la noter sur place |
-| Prendre une tâche | Je prends | Bouton ou `/prends` | La notification arrive dans Discord, le bouton évite de changer d'outil |
+| Prendre une tâche, ou la rejoindre | Je prends / Je m'y mets aussi | Bouton ou `/prends` | La notification arrive dans Discord, le bouton évite de changer d'outil |
+| Se retirer d'une tâche | Détail de la tâche | — | Rare, et mieux avec la tâche sous les yeux |
 | Voir ses tâches | « Mes tâches » | `/moi` | |
 | Voir une tâche | Détail | `/issue` | |
 | Voir le tableau | Tableau | `/taches` | Sur Discord : une liste compacte, pas un vrai tableau |
@@ -297,11 +301,18 @@ Chaque déplacement est **une seule** requête GitLab sur l'issue.
 |---|---|
 | Idées | label `Idée`, retrait de `À faire` et `En cours`, retrait de l'assignation |
 | À faire | label `À faire`, retrait de `Idée` et `En cours`, retrait de l'assignation |
-| En cours | label `En cours`, retrait de `Idée` et `À faire`, assignation de la personne qui déplace s'il n'y a personne |
+| En cours | label `En cours`, retrait de `Idée` et `À faire`, assignation de la personne qui déplace s'il n'y a personne ; les personnes déjà assignées restent |
 | Fait | fermeture de l'issue, après confirmation (la voie normale reste la merge request avec `Closes #n`) |
 | Depuis Fait | réouverture, puis labels de la colonne d'arrivée |
 
-**Je prends** équivaut à « vers En cours » avec assignation à soi.
+**Je prends** équivaut à « vers En cours » en s'ajoutant aux personnes assignées. Une tâche peut avoir
+plusieurs personnes : prendre une tâche déjà prise ne retire personne.
+
+**Se retirer** (ou retirer quelqu'un) enlève cette seule personne. Si c'était la dernière d'une tâche « En cours »,
+la tâche repart dans « À faire » dans la même requête : une tâche en cours a toujours quelqu'un.
+
+Plusieurs personnes sur une même issue demandent une édition payante de GitLab : c'est le cas de l'instance de
+l'école (vérifié en lecture le 30 novembre 2026).
 
 ## 8. Apparence : des tuiles sur fond graphite
 

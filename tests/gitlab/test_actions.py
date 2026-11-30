@@ -52,19 +52,33 @@ async def test_prendre_une_tache_libre(actions, gitlab, sync, caplog):
     assert "jeton-de-test" not in caplog.text
 
 
-async def test_prendre_une_tache_deja_prise(actions, gitlab):
-    with pytest.raises(ActionError) as error:
-        await actions.take(14, actor=ME)
-    assert (error.value.code, error.value.status) == ("taken", 409)
-    assert error.value.assignees == ["theo.wu"]
-    assert error.value.detail == "#14 est déjà prise par Théo."
+async def test_prendre_une_tache_deja_prise_la_partage(actions, gitlab):
+    result = await actions.take(14, actor=ME)
+    assert gitlab.writes == [("PUT", "/issues/14", {"assignee_ids": [2, 1]})]
+    assert result.issue.assignees == ["theo.wu", ME]
+    assert result.issue.column == "doing"
+
+
+async def test_se_retirer_d_une_tache_partagee(actions, gitlab):
+    await actions.take(14, actor=ME)
+    gitlab.writes.clear()
+    result = await actions.leave(14, actor=ME)
+    assert gitlab.writes == [("PUT", "/issues/14", {"assignee_ids": [2]})]
+    assert (result.issue.column, result.issue.assignees) == ("doing", ["theo.wu"])
+
+
+async def test_le_dernier_a_se_retirer_renvoie_la_tache_dans_a_faire(actions, gitlab):
+    result = await actions.leave(14, actor=ME, person="theo.wu")
+    assert gitlab.writes == [
+        ("PUT", "/issues/14", {"add_labels": "À faire", "remove_labels": "En cours", "assignee_ids": [0]})
+    ]
+    assert (result.issue.column, result.issue.assignees) == ("todo", [])
+
+
+async def test_se_retirer_sans_etre_dessus_n_ecrit_rien(actions, gitlab):
+    result = await actions.leave(14, actor=ME)
     assert gitlab.writes == []
-
-
-async def test_forcer_la_prise(actions, gitlab):
-    result = await actions.take(14, actor=ME, force=True)
-    assert gitlab.writes == [("PUT", "/issues/14", {"assignee_ids": [1]})]
-    assert result.issue.assignees == [ME]
+    assert result.issue.assignees == ["theo.wu"]
 
 
 async def test_rendre_une_tache_la_desassigne(actions, gitlab):
@@ -172,11 +186,10 @@ async def test_deux_prises_simultanees(actions, gitlab):
     results = await asyncio.gather(
         actions.take(12, actor=ME), actions.take(12, actor="theo.wu"), return_exceptions=True
     )
-    taken = [r for r in results if isinstance(r, ActionError)]
-    done = [r for r in results if not isinstance(r, Exception)]
-    assert len(done) == 1 and len(taken) == 1
-    assert taken[0].code == "taken"
-    assert len(gitlab.writes) == 1
+    # Les écritures passent une par une : la seconde voit la première et s'y ajoute, sans l'écraser.
+    assert not [r for r in results if isinstance(r, Exception)]
+    assert [w[2]["assignee_ids"] for w in gitlab.writes] == [[1], [1, 2]]
+    assert issue_in_snapshot(actions.sync, 12).assignees == [ME, "theo.wu"]
 
 
 # --- idées --------------------------------------------------------------------------------------

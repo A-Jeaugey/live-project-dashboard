@@ -296,17 +296,16 @@ class StreamEvent(BaseModel):
 
 # --- Actions (phase 2) ----------------------------------------------------------------------------
 
-ActionErrorCode = Literal["invalid", "read_only", "forbidden", "not_found", "taken", "setup_needed", "gitlab"]
-
-
-class TakeRequest(BaseModel):
-    force: bool = False
+ActionErrorCode = Literal["invalid", "read_only", "forbidden", "not_found", "setup_needed", "gitlab"]
 
 
 class MoveRequest(BaseModel):
     column: ColumnKey
     assignee: str | None = None
-    force: bool = False
+
+
+class LeaveRequest(BaseModel):
+    assignee: str | None = None
 
 
 class IdeaRequest(BaseModel):
@@ -337,11 +336,7 @@ class SetupResult(BaseModel):
 
 
 class ActionError(BaseModel):
-    """Corps d'une erreur d'action ; `assignees` n'est présent que pour « taken ».
-
-    L'exception levée par les actions porte le même nom, dans `app.actions`.
-    """
+    """Corps d'une erreur d'action. L'exception levée par les actions porte le même nom (`app.actions`)."""
 
     detail: str
     code: ActionErrorCode
-    assignees: list[str] | None = None

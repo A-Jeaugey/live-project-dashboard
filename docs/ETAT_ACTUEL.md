@@ -17,7 +17,7 @@ GitLab. Pour la mettre en service : voir « À faire par un membre ».
 Ce que la phase 2 ajoute :
 
 - **Actions du tableau de bord** : « Je prends », glisser une fiche d'une colonne à l'autre, noter une idée
-  (touche `I`), prendre / rendre / reprendre / fermer / rouvrir / attribuer depuis le détail d'une tâche, vue
+  (touche `I`), prendre / rejoindre / se retirer / fermer / rouvrir / attribuer depuis le détail d'une tâche, vue
   « Point hebdo », création des labels et jalons manquants après confirmation (`docs/UX.md` §4.2 et §4.2 bis).
 - **Écriture dans GitLab** : un seul module (`app/actions/`), partagé par le tableau de bord et le bot ; une
   écriture par action, puis relecture de l'issue dans GitLab. Si le token du serveur ne peut pas écrire,
@@ -79,13 +79,14 @@ Captures : `docs/apercu/`. Elles montrent des données d'exemple.
 
 | Vérification | Résultat |
 |---|---|
-| Tests Python (`make test`) | 337 passent (187 avant la phase 2) |
+| Tests Python (`make test`) | 343 passent (187 avant la phase 2) |
 | Style (`make lint`) et compilation de l'interface (`npm run build`) | passent |
 | Contrat serveur / interface (`frontend/src/lib/types.ts` et `app/core/models.py`) | comparés par script : aucun écart |
-| Dans un navigateur, contre le faux GitLab : « Je prends », idée par la touche `I` avec « #son », fiche glissée vers une autre colonne, reprise d'une tâche déjà prise (confirmation puis remplacement), tâche rendue, « On la fait » du point hebdo | passe ; chaque action arrive dans le faux GitLab et l'écran se met à jour |
+| Dans un navigateur, contre le faux GitLab : « Je prends », idée par la touche `I` avec « #son », fiche glissée vers une autre colonne, tâche rendue, « On la fait » du point hebdo | passe ; chaque action arrive dans le faux GitLab et l'écran se met à jour |
 | Création des labels et jalons manquants : la confirmation liste ce qui sera créé, puis la tuile disparaît | passe |
 | Token sans droit d'écriture : l'action est refusée, l'affichage revient en arrière, bandeau « Lecture seule », boutons retirés | passe |
-| Routes d'actions : sans session (401), origine étrangère (403), issue inconnue (404), tâche déjà prise (409), labels de colonne absents (409) | passe (tests et essai réel) |
+| Tâches partagées, dans un navigateur : rejoindre une tâche déjà prise (« Je m'y mets aussi », sans confirmation), s'en retirer (elle reste en cours avec les autres), ajouter puis retirer quelqu'un d'autre (confirmation), retirer la dernière personne (retour dans « À faire ») | passe |
+| Routes d'actions : sans session (401), origine étrangère (403), issue inconnue (404), labels de colonne absents (409) | passe (tests et essai réel) |
 | Téléphone (largeur d'un iPhone 13) : tableau, point hebdo, détail avec actions | pas de débordement horizontal |
 | Installation des dépendances comme dans l'image Docker (`uv sync --frozen --no-dev`, sans compilation, Python 3.13) | passe ; l'image elle-même n'a pas été construite (pas de Docker sur ce poste) |
 | Bot Discord sans Discord : logique des commandes, correspondance des comptes, détection des événements, mise en forme des messages, construction des six commandes et du bouton, démarrage qui échoue sans arrêter le serveur | passe (tests) |
@@ -96,6 +97,9 @@ Captures : `docs/apercu/`. Elles montrent des données d'exemple.
   bouton « Je prends ». Rien de cela n'a tourné contre Discord.
 - **Les écritures sur le vrai GitLab.** Deux points reposent sur la documentation de GitLab et non sur un essai :
   désassigner une issue avec `assignee_ids: [0]`, et la réponse exacte à la création d'un jalon qui existe déjà.
+  **Plusieurs personnes sur une même issue** : la fiche du projet montre les champs de l'édition payante de
+  GitLab, qui le permet, mais aucune issue n'a encore été assignée à deux personnes en vrai. Si l'instance le
+  refusait, GitLab ne garderait qu'une personne et le tableau de bord afficherait ce que GitLab a gardé.
   La lecture des droits du token (`GET /personal_access_tokens/self`) répond bien sur l'instance de l'école.
 - **La construction de l'image Docker** avec la dépendance `discord.py`.
 
@@ -133,7 +137,8 @@ Captures : `docs/apercu/`. Elles montrent des données d'exemple.
 ## Décisions
 
 Validées par Arthur le 27 novembre : React + TypeScript, connexion par le GitLab de l'école avec écritures par le
-robot du projet, tunnel Cloudflare, les quatre ajouts proposés. Le reste de la proposition est appliqué par
+robot du projet, tunnel Cloudflare, les quatre ajouts proposés. Le 30 novembre : une tâche peut être à plusieurs,
+on la rejoint au lieu de la reprendre à quelqu'un (D-022). Le reste de la proposition est appliqué par
 défaut. Apparence : interface en tuiles sur fond graphite, choisie par Arthur (D-021). **En attente d'un avis** :
 la numérotation des échéances en « nuits » (D-018). Les quatre autres membres ne se sont pas encore exprimés.
 Détail : `docs/DECISIONS.md`.
@@ -165,7 +170,6 @@ Les réponses par défaut de la session de cadrage sont appliquées. Restent à 
 | Question | Réponse appliquée par défaut |
 |---|---|
 | Peut-on créer un projet GitLab « bac à sable » pour essayer les écritures sans toucher au vrai tableau ? | Pas fait : la première écriture réelle sera la création des labels et des jalons, depuis le tableau de bord |
-| Prendre une tâche déjà prise : remplacer la personne, ou refuser ? | Remplacer après confirmation (tableau de bord), ou avec l'option `forcer` (Discord) |
 | Le bot publie-t-il toutes les notifications, l'intégration native de GitLab restant en secours ? | Le bot publie les événements de tâches dans `#tableau` ; l'intégration native garde le reste (merge requests, pipelines) jusqu'à la phase 3 |
 | `/lier` : déclaration simple, ou confirmation par une connexion au tableau de bord ? | Déclaration simple, annoncée publiquement dans le salon |
 | Le bouton « Je prends » de Discord apparaît-il aussi sous une nouvelle idée ? | Non : seulement sous une tâche « À faire » sans personne, comme dans le tableau de bord |

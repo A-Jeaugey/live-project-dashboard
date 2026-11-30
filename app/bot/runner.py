@@ -346,16 +346,13 @@ def register_commands(bot: CarnetBot) -> None:
         await guarded(interaction, service.idea(str(interaction.user.id), texte, domaine), deferred=True)
 
     # /prends
-    @app_commands.describe(numero="Numéro de l'issue", forcer="Reprendre même si quelqu'un l'a déjà")
+    @app_commands.describe(numero="Numéro de l'issue")
     async def prends(
         interaction: discord.Interaction,
         numero: app_commands.Range[int, 1, 999_999_999],
-        forcer: bool = False,
     ) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
-        await guarded(
-            interaction, service.take(str(interaction.user.id), numero, force=forcer), deferred=True
-        )
+        await guarded(interaction, service.take(str(interaction.user.id), numero), deferred=True)
 
     # /taches
     @app_commands.describe(domaine="Seulement ce domaine", personne="Seulement les tâches de cette personne")
@@ -393,7 +390,7 @@ def register_commands(bot: CarnetBot) -> None:
 
     for name, description, callback in [
         ("idee", "Noter une idée dans GitLab (label Idée)", idee),
-        ("prends", "Prendre une tâche : elle passe En cours, à ton nom", prends),
+        ("prends", "Te mettre sur une tâche : En cours, à plusieurs si elle est déjà prise", prends),
         ("taches", "Les tâches en cours et à faire", taches),
         ("moi", "Tes tâches", moi),
         ("issue", "Afficher une tâche", issue),

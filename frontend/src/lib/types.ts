@@ -17,7 +17,8 @@
  * Actions (phase 2). Toutes exigent une session et un en-tête Origin autorisé. Chacune fait au plus une
  * écriture dans GitLab, relit l'issue concernée, met l'instantané à jour (le flux annonce la nouvelle version)
  * et renvoie le résultat. En cas d'erreur, le corps est un ActionError.
- *   POST /api/issues/{iid}/take  body TakeRequest  -> ActionResult   (s'assigner et passer « En cours »)
+ *   POST /api/issues/{iid}/take  (sans corps)       -> ActionResult   (se mettre dessus et passer « En cours »)
+ *   POST /api/issues/{iid}/leave body LeaveRequest -> ActionResult   (retirer quelqu'un, par défaut soi-même)
  *   POST /api/issues/{iid}/move  body MoveRequest  -> ActionResult   (changer de colonne, éventuellement assigner)
  *   POST /api/ideas              body IdeaRequest  -> ActionResult   (créer une issue « Idée »)
  *   POST /api/setup              body SetupRequest -> SetupResult    (créer les labels et jalons manquants)
@@ -274,21 +275,26 @@ export interface Capabilities {
   };
 }
 
-export interface TakeRequest {
-  /** Reprendre une tâche déjà assignée à quelqu'un d'autre (après confirmation). */
-  force?: boolean;
-}
-
+/**
+ * Une tâche peut avoir plusieurs personnes. « take » ajoute l'auteur de l'action à celles qui y sont déjà :
+ * personne n'est jamais retiré par quelqu'un qui prend une tâche.
+ */
 export interface MoveRequest {
   column: ColumnKey;
   /**
-   * Pour « doing » seulement : la personne à assigner. Absent = garder les personnes déjà assignées, ou
-   * assigner l'auteur de l'action si personne ne l'est. Ignoré pour les autres colonnes, qui retirent
-   * l'assignation (« done » excepté : fermer ne change pas l'assignation).
+   * Pour « doing » seulement : la personne à ajouter (les autres restent). Absent = garder les personnes déjà
+   * assignées, ou assigner l'auteur de l'action si personne ne l'est. Ignoré pour les autres colonnes, qui
+   * retirent toute assignation (« done » excepté : fermer ne change pas l'assignation).
    */
   assignee?: Username | null;
-  /** Remplacer quelqu'un d'autre déjà assigné (après confirmation). */
-  force?: boolean;
+}
+
+export interface LeaveRequest {
+  /**
+   * La personne à retirer ; absent = l'auteur de l'action. Les autres restent. Si c'était la dernière d'une
+   * tâche « En cours », la tâche repart dans « À faire ». Si la personne n'est pas sur la tâche : sans effet.
+   */
+  assignee?: Username | null;
 }
 
 export interface IdeaRequest {
@@ -318,21 +324,18 @@ export interface SetupResult {
 }
 
 /**
- * invalid      : requête incorrecte (titre vide, colonne ou domaine inconnu)            -> 400
+ * invalid      : requête incorrecte (titre vide, colonne, domaine ou compte inconnu)     -> 400
  * read_only    : le token du serveur ne peut pas écrire                                  -> 403
  * forbidden    : origine refusée                                                         -> 403
  * not_found    : l'issue n'existe pas                                                    -> 404
- * taken        : déjà assignée à quelqu'un d'autre ; renvoyer avec force: true pour forcer -> 409
  * setup_needed : les labels de colonne n'existent pas encore dans GitLab                 -> 409
  * gitlab       : GitLab a refusé ou n'a pas répondu                                      -> 502
  */
-export type ActionErrorCode = "invalid" | "read_only" | "forbidden" | "not_found" | "taken" | "setup_needed" | "gitlab";
+export type ActionErrorCode = "invalid" | "read_only" | "forbidden" | "not_found" | "setup_needed" | "gitlab";
 
 export interface ActionError {
   detail: string;
   code: ActionErrorCode;
-  /** Pour « taken » : qui a déjà la tâche. */
-  assignees?: Username[];
 }
 
 export interface StreamEvent {

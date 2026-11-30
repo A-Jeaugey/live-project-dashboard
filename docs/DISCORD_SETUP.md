@@ -144,7 +144,7 @@ section `[discord]` de `config/projet.toml`. Les noms des salons se règlent au 
 | Commande | Effet | Qui voit la réponse |
 |---|---|---|
 | `/idee texte [domaine]` | Crée une issue avec le label `Idée` (et le domaine). Un « #son » à la fin du texte marche aussi | Toi seul ; l'annonce de la nouvelle idée, elle, arrive dans `#tableau` |
-| `/prends numero [forcer]` | Te l'assigne et la passe « En cours ». Si quelqu'un l'a déjà, le bot le dit ; `forcer` la reprend | Toi seul |
+| `/prends numero` | Te met sur la tâche et la passe « En cours ». Si quelqu'un l'a déjà, tu la rejoins : personne n'est retiré | Toi seul |
 | `/taches [domaine] [personne]` | Les tâches en cours et à faire | Tout le salon |
 | `/moi` | Tes tâches | Toi seul |
 | `/issue numero` | La fiche d'une tâche, avec le bouton « Je prends » si elle est libre | Tout le salon |
@@ -155,8 +155,8 @@ répond que sur le serveur du projet.
 
 ### Annonces dans `#tableau`
 
-Le bot compare deux lectures successives de GitLab et annonce : une tâche ou une idée créée, une tâche prise,
-rendue, fermée, rouverte. Peu importe d'où vient le changement (tableau de bord, Discord ou GitLab lui-même).
+Le bot compare deux lectures successives de GitLab et annonce : une tâche ou une idée créée, une tâche prise
+(ou rejointe par quelqu'un de plus), rendue, fermée, rouverte. Peu importe d'où vient le changement (tableau de bord, Discord ou GitLab lui-même).
 
 - Une nouvelle tâche « À faire » sans personne porte le bouton **Je prends**. Une nouvelle idée n'en a pas :
   elle doit d'abord être décidée.

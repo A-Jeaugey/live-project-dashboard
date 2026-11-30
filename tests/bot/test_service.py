@@ -60,16 +60,11 @@ async def test_prendre(service, gitlab):
     assert gitlab.writes[0][2]["assignee_ids"] == [1]
 
 
-async def test_prendre_une_tache_deja_prise_propose_de_forcer(service, gitlab):
+async def test_prendre_une_tache_deja_prise_la_partage(service, gitlab):
     service.link(ARTHUR_DISCORD, "arthur.jeaugey")
     reply = await service.take(ARTHUR_DISCORD, 14)
-    assert (
-        reply.text
-        == "#14 est déjà prise par Théo. Pour la reprendre quand même : `/prends numero:14 forcer:True`."
-    )
-    assert gitlab.writes == []
-    reply = await service.take(ARTHUR_DISCORD, 14, force=True)
-    assert "C'est à toi" in (reply.text or "")
+    assert (reply.text or "").startswith("Tu rejoins Théo sur [#14 · ")
+    assert gitlab.writes[0][2]["assignee_ids"] == [2, 1]
 
 
 async def test_erreurs_claires(service, gitlab, sync):

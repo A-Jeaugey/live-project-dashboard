@@ -65,19 +65,21 @@ async def test_prendre_puis_retrouver_la_tache_dans_l_instantane(harness):
     assert next(i for i in snapshot["issues"] if i["iid"] == 12)["column"] == "doing"
 
 
-async def test_conflit_puis_succes_en_forcant(harness):
+async def test_rejoindre_une_tache_deja_prise_puis_se_retirer(harness):
     await harness.login()
-    response = await harness.http.post("/api/issues/14/take", json={}, headers=ORIGIN)
-    assert response.status_code == 409
-    assert response.json() == {
-        "detail": "#14 est déjà prise par Théo.",
-        "code": "taken",
-        "assignees": ["theo.wu"],
-    }
-
-    response = await harness.http.post("/api/issues/14/take", json={"force": True}, headers=ORIGIN)
+    response = await harness.http.post("/api/issues/14/take", headers=ORIGIN)
     assert response.status_code == 200
-    assert response.json()["issue"]["assignees"] == ["arthur.jeaugey"]
+    assert response.json()["issue"]["assignees"] == ["theo.wu", "arthur.jeaugey"]
+
+    response = await harness.http.post("/api/issues/14/leave", headers=ORIGIN)
+    assert response.status_code == 200
+    assert response.json()["issue"]["assignees"] == ["theo.wu"]
+    assert response.json()["issue"]["column"] == "doing"
+
+    # Retirer la dernière personne : la tâche repart dans « À faire ».
+    response = await harness.http.post("/api/issues/14/leave", json={"assignee": "theo.wu"}, headers=ORIGIN)
+    assert response.status_code == 200
+    assert (response.json()["issue"]["assignees"], response.json()["issue"]["column"]) == ([], "todo")
 
 
 async def test_deplacer_avec_une_personne(harness):

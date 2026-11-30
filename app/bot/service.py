@@ -45,12 +45,8 @@ class Reply:
     ephemeral: bool = True
 
 
-def error_reply(error: ActionError, iid: int | None = None) -> Reply:
+def error_reply(error: ActionError) -> Reply:
     """Erreur d'action rendue à la personne, seule à la voir."""
-    if error.code == "taken" and iid is not None:
-        return Reply(
-            text=f"{error.detail} Pour la reprendre quand même : `/prends numero:{iid} forcer:True`."
-        )
     return Reply(text=error.detail)
 
 
@@ -142,14 +138,19 @@ class BotService:
         where = f" ({escape(', '.join(issue.domains))})" if issue.domains else ""
         return Reply(text=f"Idée notée : {self._link(issue)}{where}.")
 
-    async def take(self, discord_id: str, iid: int, *, force: bool = False) -> Reply:
+    async def take(self, discord_id: str, iid: int) -> Reply:
+        """Se mettre sur une tâche. Si d'autres y sont déjà, on les rejoint : personne n'est retiré."""
         actor = self.account(discord_id)
         if actor is None:
             return Reply(text=NOT_LINKED)
         try:
-            result = await self.actions.take(iid, actor=actor, force=force)
+            result = await self.actions.take(iid, actor=actor)
         except ActionError as exc:
-            return error_reply(exc, iid)
+            return error_reply(exc)
+        others = [self.first_name(person) for person in result.issue.assignees if person != actor]
+        if others:
+            with_whom = others[0] if len(others) == 1 else ", ".join(others[:-1]) + " et " + others[-1]
+            return Reply(text=f"Tu rejoins {with_whom} sur {self._link(result.issue)}.")
         return Reply(text=f"C'est à toi : {self._link(result.issue)} passe **En cours**.")
 
     def tasks(self, domain: str | None = None, person: str | None = None) -> Reply:
