@@ -79,8 +79,8 @@ app/
   gitlab/        Client de l'API, synchro, cache, bus d'événements
   web/           Routes de l'API, connexion, SSE, en-têtes de sécurité, fichiers du frontend
   store/         SQLite
-  actions/       (phase 2) Prendre, créer une idée, déplacer : le seul chemin d'écriture
-  bot/           (phase 2) Commandes slash, boutons, notifications
+  actions/       Prendre, créer une idée, déplacer, mise en place : le seul chemin d'écriture
+  bot/           Bot Discord : commandes slash, bouton « Je prends », annonces de #tableau
   automations/   (phase 3) Récap hebdomadaire, rappels
 frontend/        Application React
 config/          Réglages non secrets (calendrier, membres, labels, seuils)
@@ -123,6 +123,25 @@ soit arrivée par webhook ou par interrogation.
 
 Le dashboard affiche le changement tout de suite (mise à jour optimiste) et l'annule si GitLab refuse.
 
+Tel que construit (phase 2) :
+
+- **Ce qu'il faut écrire est calculé par des fonctions pures** (`app/core/planning.py`) : `plan_move` applique
+  les règles de `docs/UX.md` §7.2 et rend au plus une modification d'issue ; `parse_idea` sépare le titre du
+  « #domaine » final ; `plan_setup` liste les labels et jalons manquants.
+- **`app/actions/`** relit l'issue dans GitLab avant de décider (jamais l'instantané, qui peut avoir quelques
+  secondes de retard), envoie l'écriture, puis demande au synchroniseur de relire l'issue. Les écritures passent
+  une par une : deux « Je prends » simultanés ne se croisent pas, le second reçoit « déjà prise ».
+- **Routes** (`app/web/actions.py`) : `POST /api/issues/{iid}/take`, `/api/issues/{iid}/move`, `/api/ideas`,
+  `/api/setup`. Session exigée, origine vérifiée. Erreurs au format `{detail, code}` ; codes et statuts dans
+  `frontend/src/lib/types.ts`.
+- **Droits du token** : lus au démarrage et à chaque relecture complète (`GET /personal_access_tokens/self`).
+  Sans la portée `api`, ou après un refus 403 de GitLab, `capabilities.write` passe à faux dans l'instantané :
+  l'interface retire les boutons et affiche la raison.
+- **Labels absents** : une action qui a besoin d'un label de colonne inexistant est refusée (`setup_needed`).
+  L'outil ne laisse jamais GitLab créer un label à la volée ; la tuile « Mise en place » les crée, après
+  confirmation, avec leur couleur.
+- **Trace** : chaque écriture est journalisée côté serveur (qui, quoi, quelle issue), sans aucun secret.
+
 ### 4.3 Bascule webhooks / interrogation
 
 - Le serveur note la date du dernier webhook valide.
@@ -159,10 +178,21 @@ l'école. Le risque est disproportionné pour un outil interne hébergé à la m
 
 ### 5.3 Discord
 
-- Le bot n'agit que sur le serveur « Video Game Project » et que pour les cinq comptes liés.
+- Le bot n'agit que sur le serveur « Video Game Project » et que pour les cinq comptes liés. Une interaction
+  venue d'un autre serveur ou d'un message privé est refusée ; les commandes ne sont enregistrées que sur ce
+  serveur (aucune commande globale).
 - Correspondance Discord ↔ GitLab : pré-remplie depuis la configuration (pseudos), identifiants numériques
-  résolus par le bot au démarrage, `/lier` en secours. Une personne ne peut se lier qu'à un compte GitLab encore
-  libre de la liste.
+  résolus par le bot au démarrage, `/lier` en secours. Seul le nom d'utilisateur Discord compte, jamais le nom
+  d'affichage, que n'importe qui peut copier. Une personne ne peut se lier qu'à un compte GitLab encore libre de
+  la liste.
+- **Limite connue de `/lier`** : le lien repose sur la déclaration de la personne. Quelqu'un présent sur le
+  serveur Discord sans être membre du projet pourrait se relier à un compte encore libre. Parade en place : la
+  confirmation est publiée dans le salon, visible de tous. Parade plus stricte, non construite : confirmer le
+  lien en se connectant au tableau de bord avec son compte de l'école.
+- Le bot n'a pas accès au contenu des messages (intent non demandé) et publie toujours avec les mentions
+  désactivées.
+- Une panne du bot (jeton refusé, intent manquant, Discord injoignable) est journalisée et n'arrête jamais le
+  serveur web.
 
 ### 5.4 Token GitLab du serveur
 
@@ -179,9 +209,9 @@ Aucune donnée de tâche. Seulement de l'état technique, dans un fichier SQLite
 
 | Table | Contenu | Pourquoi |
 |---|---|---|
-| `discord_links` | identifiant Discord ↔ nom d'utilisateur GitLab | `/prends`, mentions |
-| `sent_reminders` | clé du rappel, date d'envoi | Ne pas renvoyer un rappel après un redémarrage |
-| `discord_messages` | issue ou merge request ↔ message Discord | Mettre à jour un message au lieu d'en publier un autre |
+| `discord_links` | identifiant Discord ↔ nom d'utilisateur GitLab, et origine du lien (pseudo ou `/lier`) | `/prends`, `/idee`, `/moi` |
+| `sent_reminders` | clé du rappel, date d'envoi (phase 3, pas encore créée) | Ne pas renvoyer un rappel après un redémarrage |
+| `discord_messages` | issue ↔ message Discord de `#tableau` | Mettre à jour un message au lieu d'en publier un autre |
 | `kv` | réglages d'exécution (date du dernier webhook, etc.) | Diagnostic |
 
 Si ce fichier est perdu, rien d'important ne l'est : les liaisons se reconstruisent et les tâches sont dans GitLab.

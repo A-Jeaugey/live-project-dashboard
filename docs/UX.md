@@ -230,7 +230,7 @@ Ouvert depuis « Point hebdo → » (accueil, tuile Équipe) et depuis le tablea
 
 | Salon | Contenu | Volume attendu |
 |---|---|---|
-| `#tableau` | Issues créées, prises, fermées, commentées ; rappel des tâches dormantes | Moyen |
+| `#tableau` | Issues créées, prises, rendues, fermées, rouvertes (bot, phase 2) ; rappel des tâches dormantes (phase 3) | Moyen |
 | `#code` | Merge requests, demandes de relecture, relances après 48 h, pipelines en échec | Moyen |
 | `#annonces-projet` | Récap du lundi, rappels d'échéance | Faible, pour que personne ne le mette en sourdine |
 | `#builds` | Pipelines | **À créer seulement quand une CI existera** : aujourd'hui le salon resterait vide |
@@ -243,15 +243,19 @@ Ouvert depuis « Point hebdo → » (accueil, tuile Équipe) et depuis le tablea
 - **Pipelines** : seuls les échecs sur `main` et le retour à la normale sont annoncés.
 - **Mentions** : une personne n'est mentionnée que si on attend quelque chose d'elle (relecture, tâche dormante).
 
+Tel que construit en phase 2 : le message d'une tâche est bien modifié au fil de sa vie ; le bouton « Je prends »
+n'apparaît que sous une tâche « À faire » sans personne ; au-delà de huit annonces d'un coup, un seul message de
+synthèse ; le bot ne mentionne encore personne. Détail : `docs/DISCORD_SETUP.md` §3.
+
 ## 6. Raccourcis et automatismes
 
 | Raccourci | Effet |
 |---|---|
-| `I` | Noter une idée |
-| `Ctrl K` / `⌘ K` | Palette : chercher une tâche par numéro ou titre, aller à un écran, lancer une action |
-| `M` | Filtrer « mes tâches » |
-| `P` | Prendre la tâche sélectionnée |
-| `Échap` | Fermer le panneau de détail |
+| `I` | Noter une idée (en place) |
+| `M` | Filtrer « mes tâches » (en place) |
+| `Échap` | Fermer le panneau de détail, la saisie d'idée ou une confirmation (en place) |
+| `Ctrl K` / `⌘ K` | Palette : chercher une tâche par numéro ou titre, aller à un écran, lancer une action (**pas encore construite**) |
+| `P` | Prendre la tâche sélectionnée (**pas encore construit**) |
 
 Automatismes :
 
@@ -262,7 +266,8 @@ Automatismes :
 - Les liens des messages Discord ouvrent directement la tâche dans le dashboard.
 - Le bot retrouve seul les identifiants Discord numériques à partir des pseudos connus ; `/lier` ne sert qu'en cas
   de changement de pseudo.
-- *(ajout proposé)* Le dashboard peut s'installer sur l'écran d'accueil du téléphone.
+- Le dashboard peut s'installer sur l'écran d'accueil du téléphone (menu du navigateur → « Ajouter à l'écran
+  d'accueil »).
 
 ## 7. Règles du tableau
 

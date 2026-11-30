@@ -1,15 +1,31 @@
 # État actuel
 
-Dernière mise à jour : **30 novembre 2026**, après le déploiement sur le serveur.
+Dernière mise à jour : **30 novembre 2026**, après l'écriture de la phase 2.
 
 ## Où on en est
 
 **La phase 1 (lecture seule) est en ligne** sur le serveur d'Arthur, à l'adresse
 <https://dashboard.arthurjeaugey.com>, depuis le 30 novembre 2026. La connexion par le GitLab de l'école, les
 webhooks (signature HMAC comprise) et le tunnel Cloudflare fonctionnent en réel. Le serveur Discord est organisé
-et reçoit les notifications natives de GitLab. Il reste à montrer l'outil au groupe.
+et reçoit les notifications natives de GitLab.
 
-Ce qui existe :
+**La phase 2 (actions et bot Discord) est écrite et poussée, pas encore déployée.** Les actions du tableau de
+bord sont vérifiées de bout en bout dans un navigateur, contre le faux GitLab. Le bot Discord est testé sans
+Discord : il n'a encore jamais été connecté à un vrai serveur. Aucune écriture n'a été faite sur le vrai projet
+GitLab. Pour la mettre en service : voir « À faire par un membre ».
+
+Ce que la phase 2 ajoute :
+
+- **Actions du tableau de bord** : « Je prends », glisser une fiche d'une colonne à l'autre, noter une idée
+  (touche `I`), prendre / rendre / reprendre / fermer / rouvrir / attribuer depuis le détail d'une tâche, vue
+  « Point hebdo », création des labels et jalons manquants après confirmation (`docs/UX.md` §4.2 et §4.2 bis).
+- **Écriture dans GitLab** : un seul module (`app/actions/`), partagé par le tableau de bord et le bot ; une
+  écriture par action, puis relecture de l'issue dans GitLab. Si le token du serveur ne peut pas écrire,
+  l'interface passe en lecture seule et l'explique.
+- **Bot Discord** (`app/bot/`) : `/idee`, `/prends`, `/taches`, `/moi`, `/issue`, `/lier`, annonces dans
+  `#tableau` avec bouton « Je prends » (`docs/DISCORD_SETUP.md` §3).
+
+Ce qui existait déjà (phase 1) :
 
 - **Interface** : Aujourd'hui (tuile de l'échéance avec anneaux temps / tâches, équipe, à toi, à surveiller,
   à venir, activité), Tableau, Équipe (une tuile par membre), Échéances, Projet, détail d'une tâche, écran de
@@ -59,7 +75,29 @@ Captures : `docs/apercu/`. Elles montrent des données d'exemple.
 | Serveur Discord : structure créée par le bot (`docs/DISCORD_SETUP.md`), historique des salons gardés intact | passe : 15, 1 et 1 messages conservés ; `#annonces-projet` refuse l'écriture à @everyone et l'autorise au bot |
 | Intégration native GitLab → Discord (« Test settings ») | passe : message d'essai reçu dans `#tableau` |
 
+### Phase 2, sur le poste de développement (30 novembre 2026)
+
+| Vérification | Résultat |
+|---|---|
+| Tests Python (`make test`) | 337 passent (187 avant la phase 2) |
+| Style (`make lint`) et compilation de l'interface (`npm run build`) | passent |
+| Contrat serveur / interface (`frontend/src/lib/types.ts` et `app/core/models.py`) | comparés par script : aucun écart |
+| Dans un navigateur, contre le faux GitLab : « Je prends », idée par la touche `I` avec « #son », fiche glissée vers une autre colonne, reprise d'une tâche déjà prise (confirmation puis remplacement), tâche rendue, « On la fait » du point hebdo | passe ; chaque action arrive dans le faux GitLab et l'écran se met à jour |
+| Création des labels et jalons manquants : la confirmation liste ce qui sera créé, puis la tuile disparaît | passe |
+| Token sans droit d'écriture : l'action est refusée, l'affichage revient en arrière, bandeau « Lecture seule », boutons retirés | passe |
+| Routes d'actions : sans session (401), origine étrangère (403), issue inconnue (404), tâche déjà prise (409), labels de colonne absents (409) | passe (tests et essai réel) |
+| Téléphone (largeur d'un iPhone 13) : tableau, point hebdo, détail avec actions | pas de débordement horizontal |
+| Installation des dépendances comme dans l'image Docker (`uv sync --frozen --no-dev`, sans compilation, Python 3.13) | passe ; l'image elle-même n'a pas été construite (pas de Docker sur ce poste) |
+| Bot Discord sans Discord : logique des commandes, correspondance des comptes, détection des événements, mise en forme des messages, construction des six commandes et du bouton, démarrage qui échoue sans arrêter le serveur | passe (tests) |
+
 ## Ce qui n'a pas pu être vérifié
+
+- **Le bot sur un vrai serveur Discord** : connexion, enregistrement des commandes, annonces dans `#tableau`,
+  bouton « Je prends ». Rien de cela n'a tourné contre Discord.
+- **Les écritures sur le vrai GitLab.** Deux points reposent sur la documentation de GitLab et non sur un essai :
+  désassigner une issue avec `assignee_ids: [0]`, et la réponse exacte à la création d'un jalon qui existe déjà.
+  La lecture des droits du token (`GET /personal_access_tokens/self`) répond bien sur l'instance de l'école.
+- **La construction de l'image Docker** avec la dépendance `discord.py`.
 
 - **Un vrai événement de tâche** reçu par webhook puis affiché en direct : le projet n'a encore aucune issue, et
   GitLab refuse même d'envoyer le test *Issue events* dans ce cas. La première issue créée le montrera.
@@ -72,16 +110,25 @@ Captures : `docs/apercu/`. Elles montrent des données d'exemple.
 ## Constats
 
 1. **Le projet GitLab du jeu est toujours vide** (un commit, aucun label, aucun jalon, aucune issue). L'accueil
-   affichera donc « Aucune tâche dans GitLab pour l'instant » et la liste de ce qu'il manque. Les labels et les jalons sont à créer à la main
-   dans GitLab, ou attendront la phase 2, où l'outil proposera de le faire.
+   affichera donc « Aucune tâche dans GitLab pour l'instant » et la liste de ce qu'il manque. Depuis la phase 2, la tuile « Mise en
+   place » propose de créer les labels et les jalons ; tant qu'ils manquent, les actions sont refusées avec un
+   message qui le dit (l'outil ne laisse jamais GitLab créer un label à la volée).
 2. **Prendre une tâche ne laisse aucune trace dans le journal d'événements de GitLab.** Le fil d'activité ne
    montre donc que les ouvertures, fermetures, commentaires, merge requests et poussées. Le changement de colonne
-   est quand même annoncé en direct par l'interface. Le bot aura besoin de la même détection côté serveur.
+   est quand même annoncé en direct par l'interface, et le bot le détecte en comparant deux lectures de GitLab.
 3. **Pendant la semaine d'une échéance**, le compte à rebours affiche « cette semaine » plutôt qu'un nombre.
 4. **Sur l'instance de l'école, *Issues events* s'appelle *Work item events*** dans la configuration des webhooks
    (version récente de GitLab). L'application accepte les deux (`work_item` dans `app/web/hooks.py`).
 5. **Tant qu'aucune issue n'existe, le test *Issue events* échoue côté GitLab** (« Ensure the project has
    issues ») sans rien envoyer. Le test *Push events* s'appuie sur le dernier commit et fonctionne.
+
+6. **Dans GitLab, tout ce qu'écrit l'outil est signé par le robot du token**, pas par la personne (D-009). Une
+   idée créée par l'outil porte « Proposée par @compte depuis le tableau de bord » (ou « depuis Discord ») dans sa
+   description ; pour le reste, l'auteur de l'action n'est noté que dans les journaux du serveur.
+7. **`/lier` repose sur la déclaration de la personne** : n'importe qui sur le serveur Discord peut se relier à un
+   compte GitLab du projet encore libre. La confirmation est donc publiée dans le salon, à la vue de tous, et un
+   compte déjà relié ne peut pas être repris. Variante plus stricte possible : confirmer le lien en se connectant
+   au tableau de bord avec son compte de l'école (à décider, voir « Questions encore ouvertes »).
 
 ## Décisions
 
@@ -97,30 +144,38 @@ Détail : `docs/DECISIONS.md`.
       <https://dashboard.arthurjeaugey.com> avec son compte de l'école.
 - [x] Déployer sur le serveur d'Arthur (30 novembre, `docs/DEPLOIEMENT.md`).
 - [x] Créer le webhook GitLab et cliquer « Test » (30 novembre, avec signature HMAC).
-- [ ] Phase 2 : le token du projet devra passer à la portée `api`. Le token actuel (`read_api`) expire le
-      31 août 2027.
+- [ ] **Mettre la phase 2 en service** sur le serveur :
+  1. créer un nouveau token d'accès du projet, rôle Reporter, portée **`api`** (GitLab ne permet pas de changer
+     la portée d'un token existant), le mettre dans `GITLAB_TOKEN`, révoquer l'ancien ;
+  2. `git pull && docker compose up -d --build` ;
+  3. onglet **Projet** du tableau de bord : « Écriture : autorisée » et « Bot Discord : connecté », avec la liste
+     des comptes reliés ; un compte qui manque se relie avec `/lier` ;
+  4. accueil du tableau de bord, tuile « Mise en place » → **Créer dans GitLab** (labels et jalons) : ce sera la
+     première écriture sur le vrai projet ;
+  5. dans GitLab, intégration *Discord Notifications* : décocher les événements de tâches (*Work item events*)
+     pour ne pas avoir chaque annonce en double dans `#tableau`.
 - [x] Créer les salons Discord et activer les notifications natives (30 novembre, `docs/DISCORD_SETUP.md`).
 - [ ] Retirer au rôle du bot Discord *Gérer les webhooks* et *Gérer les salons*, accordés seulement pour la mise en
       place (*Paramètres du serveur → Rôles → Le surveillant*).
-- [ ] Créer dans GitLab les labels `Idée`, `À faire`, `En cours`, les sept labels de domaine et les jalons, ou
-      attendre la phase 2.
 
 ## Questions encore ouvertes
 
-Les réponses par défaut de la session de cadrage sont appliquées. Restent à trancher avant la phase 2 :
+Les réponses par défaut de la session de cadrage sont appliquées. Restent à trancher :
 
-| Question | Réponse par défaut |
+| Question | Réponse appliquée par défaut |
 |---|---|
-| Peut-on créer un projet GitLab « bac à sable » pour essayer les écritures sans toucher au vrai tableau ? | Souhaitable |
-| Prendre une tâche déjà prise : remplacer la personne, ou refuser ? | Remplacer après confirmation |
-| Le bot publie-t-il toutes les notifications, l'intégration native de GitLab restant en secours ? | Oui |
+| Peut-on créer un projet GitLab « bac à sable » pour essayer les écritures sans toucher au vrai tableau ? | Pas fait : la première écriture réelle sera la création des labels et des jalons, depuis le tableau de bord |
+| Prendre une tâche déjà prise : remplacer la personne, ou refuser ? | Remplacer après confirmation (tableau de bord), ou avec l'option `forcer` (Discord) |
+| Le bot publie-t-il toutes les notifications, l'intégration native de GitLab restant en secours ? | Le bot publie les événements de tâches dans `#tableau` ; l'intégration native garde le reste (merge requests, pipelines) jusqu'à la phase 3 |
+| `/lier` : déclaration simple, ou confirmation par une connexion au tableau de bord ? | Déclaration simple, annoncée publiquement dans le salon |
+| Le bouton « Je prends » de Discord apparaît-il aussi sous une nouvelle idée ? | Non : seulement sous une tâche « À faire » sans personne, comme dans le tableau de bord |
 
 ## Prochaine étape
 
-Démonstration de la phase 1 au groupe sur <https://dashboard.arthurjeaugey.com> : chaque membre s'y connecte
-avec son compte de l'école. Après validation : **phase 2, les actions**.
-
-1. Module d'écriture unique : prendre une tâche, créer une idée, changer de colonne ; création des labels et
-   des jalons manquants après confirmation.
-2. Les mêmes actions dans l'interface (glisser-déposer, touche `I`, bouton « Je prends »), vue « Point hebdo ».
-3. Bot Discord : commandes, bouton « Je prends », notifications.
+1. **Mise en service de la phase 2** par Arthur (liste ci-dessus), puis essai réel : créer les labels et jalons,
+   noter une idée, la prendre depuis Discord, vérifier l'annonce dans `#tableau`.
+2. Démonstration au groupe : chaque membre se connecte avec son compte de l'école et relie son compte Discord.
+3. Restent de la phase 2 d'après `docs/UX.md` §6 : la palette de commandes (`Ctrl/⌘ K`) et le raccourci `P`,
+   pas commencés.
+4. **Phase 3** : récap du lundi, rappels d'échéance, relances de relecture et de tâches qui dorment, vue
+   « Transparence IA ».

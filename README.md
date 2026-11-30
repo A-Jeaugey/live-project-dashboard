@@ -19,8 +19,12 @@ Autres captures : [tableau](docs/apercu/tableau.jpg), [détail d'une tâche](doc
 
 **Phase 1 (lecture seule) en ligne — 30 novembre 2026**, sur <https://dashboard.arthurjeaugey.com> (connexion
 réservée aux membres du projet). Tableau, équipe, échéances, santé du projet, détail d'une tâche, mise à jour en
-direct, connexion par le GitLab de l'école. Connexion, webhooks et tunnel vérifiés en réel. Détail :
-[`docs/ETAT_ACTUEL.md`](docs/ETAT_ACTUEL.md).
+direct, connexion par le GitLab de l'école. Connexion, webhooks et tunnel vérifiés en réel.
+
+**Phase 2 (actions et bot Discord) écrite, pas encore déployée.** Prendre une tâche, glisser une fiche, noter
+une idée, point hebdo, création des labels et jalons manquants ; bot Discord avec `/idee`, `/prends`, `/taches`,
+`/moi`, `/issue`, `/lier`. Vérifiée contre un faux GitLab ; le bot n'a pas encore été connecté à Discord. Ce
+qu'il faut faire pour la mettre en service : [`docs/ETAT_ACTUEL.md`](docs/ETAT_ACTUEL.md).
 
 ## Essayer sur son ordinateur
 
@@ -137,8 +141,10 @@ Discord : voir [`docs/DISCORD_SETUP.md`](docs/DISCORD_SETUP.md).
 ## Organisation du code
 
 ```
-app/core/      Règles pures et testées : colonnes, calendrier, alertes, webhooks
+app/core/      Règles pures et testées : colonnes, calendrier, alertes, webhooks, plan d'une action
 app/gitlab/    Client de l'API GitLab, synchro, cache en mémoire
+app/actions/   Le seul chemin d'écriture vers GitLab (tableau de bord et bot)
+app/bot/       Bot Discord : commandes, bouton « Je prends », annonces
 app/web/       Routes, connexion, flux temps réel, en-têtes de sécurité
 app/store/     SQLite (état technique seulement)
 frontend/      Interface React + TypeScript
@@ -150,5 +156,6 @@ tests/
 ## Phases
 
 1. **Lecture seule** — en ligne, à valider par le groupe.
-2. **Actions** : prendre une tâche, créer une idée, changer de colonne, point hebdo ; bot Discord.
+2. **Actions** : prendre une tâche, créer une idée, changer de colonne, point hebdo ; bot Discord — écrite,
+   à déployer.
 3. **Automatisations et transparence IA** : récap hebdomadaire, rappels, vue « Transparence IA ».

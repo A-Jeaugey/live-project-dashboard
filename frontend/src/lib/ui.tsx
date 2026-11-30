@@ -108,7 +108,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     <NotifyContext.Provider value={notify}>
       <ConfirmContext.Provider value={confirm}>
         {children}
-        <div aria-live="assertive" className="pointer-events-none fixed right-4 bottom-5 z-[70] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2 md:right-6">
+        <div role="status" aria-live="polite" data-toasts className="pointer-events-none fixed right-4 bottom-5 z-[70] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2 md:right-6">
           {toasts.map((toast) => (
             <div key={toast.id} className="note-in pointer-events-auto flex items-start gap-3 rounded-2xl bg-tile3 px-4 py-3 shadow-[0_20px_40px_-16px_rgba(0,0,0,0.6)]">
               <span className="dot mt-1.5" style={{ "--c": TONE_COLOR[toast.tone] } as React.CSSProperties} />

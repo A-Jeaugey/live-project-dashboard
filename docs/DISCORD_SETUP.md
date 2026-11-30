@@ -4,7 +4,7 @@ Ce document couvre trois choses :
 
 1. les salons à créer sur le serveur « Video Game Project » ;
 2. les **notifications natives de GitLab** (aucun code, utilisables tout de suite) ;
-3. la préparation du **bot**, qui arrivera en phase 2.
+3. le **bot** (phase 2) : mise en service, commandes, annonces.
 
 **Fait le 30 novembre 2026** (sections 1 et 2) : le bot « Le surveillant » a réorganisé le serveur par l'API, et
 l'intégration GitLab publie dans `#tableau` et `#code`. Les salons du modèle Discord qui avaient un historique ont
@@ -114,13 +114,59 @@ Confirmé le 30 novembre 2026 : « Test settings » réussit et le message d'ess
 
 ## 3. Le bot (phase 2)
 
-Rien à installer maintenant. Cette section prépare ce qu'il faudra faire le moment venu.
+Le bot tourne dans le même processus que le tableau de bord. Il démarre dès que `DISCORD_BOT_TOKEN` est rempli
+dans le `.env` du serveur ; vide, pas de bot. S'il ne peut pas démarrer, le tableau de bord continue sans lui et
+la raison est dans les journaux (`docker compose logs app`).
 
 **Déjà fait le 30 novembre 2026** : l'application « Le surveillant » existe (créée depuis le compte d'Arthur, *Public
 Bot* décoché, *Server Members Intent* activé), son jeton est dans le `.env` du serveur (`DISCORD_BOT_TOKEN`) et
 le bot est sur le serveur. Il a été invité avec, en plus des permissions ci-dessous, *Gérer les salons* et *Gérer
 les webhooks*, le temps de créer la structure et les deux webhooks : ces deux droits sont à retirer de son rôle
 (*Paramètres du serveur → Rôles → Le surveillant*).
+
+**État au 30 novembre 2026** : le code du bot est écrit et testé sans Discord. Il n'a pas encore été connecté au
+serveur ; la première mise en service dira ce qui reste à ajuster.
+
+### Mise en service
+
+1. Vérifier que `DISCORD_BOT_TOKEN` est rempli dans `.env`, puis `git pull && docker compose up -d --build`.
+2. Onglet **Projet** du tableau de bord, tuile « Synchronisation » : « Bot Discord : connecté · Video Game
+   Project », puis la liste des comptes reliés.
+3. Dans Discord, taper `/` dans un salon : les six commandes du bot apparaissent. Si elles n'apparaissent pas,
+   le bot a été invité sans la portée `applications.commands` (section 3.2).
+4. Décocher dans GitLab les événements de tâches de l'intégration native (section 3.4).
+
+Si le bot est invité sur plusieurs serveurs, il faut lui dire lequel est celui du projet : `serveur_id` dans la
+section `[discord]` de `config/projet.toml`. Les noms des salons se règlent au même endroit.
+
+### Commandes
+
+| Commande | Effet | Qui voit la réponse |
+|---|---|---|
+| `/idee texte [domaine]` | Crée une issue avec le label `Idée` (et le domaine). Un « #son » à la fin du texte marche aussi | Toi seul ; l'annonce de la nouvelle idée, elle, arrive dans `#tableau` |
+| `/prends numero [forcer]` | Te l'assigne et la passe « En cours ». Si quelqu'un l'a déjà, le bot le dit ; `forcer` la reprend | Toi seul |
+| `/taches [domaine] [personne]` | Les tâches en cours et à faire | Tout le salon |
+| `/moi` | Tes tâches | Toi seul |
+| `/issue numero` | La fiche d'une tâche, avec le bouton « Je prends » si elle est libre | Tout le salon |
+| `/lier compte_gitlab` | Relie ton compte Discord à ton compte GitLab (secours, voir 3.5) | Tout le salon |
+
+Les commandes qui écrivent (`/idee`, `/prends`, le bouton « Je prends ») demandent un compte relié. Le bot ne
+répond que sur le serveur du projet.
+
+### Annonces dans `#tableau`
+
+Le bot compare deux lectures successives de GitLab et annonce : une tâche ou une idée créée, une tâche prise,
+rendue, fermée, rouverte. Peu importe d'où vient le changement (tableau de bord, Discord ou GitLab lui-même).
+
+- Une nouvelle tâche « À faire » sans personne porte le bouton **Je prends**. Une nouvelle idée n'en a pas :
+  elle doit d'abord être décidée.
+- Les changements suivants **modifient le même message** (état, personne, bouton retiré) au lieu d'en publier un
+  autre.
+- Au-delà de huit annonces d'un coup (import, tri en masse), un seul message de synthèse est publié.
+- Rien n'est annoncé au démarrage du bot : seuls les changements qu'il voit arriver le sont.
+- Le bot ne mentionne personne.
+
+Dans GitLab, ce que le bot écrit apparaît au nom du robot du token, pas de la personne.
 
 ### 3.1 Créer l'application Discord
 
@@ -144,22 +190,23 @@ Onglet **OAuth2 → URL Generator** :
 | Envoyer des messages | Publier les notifications et les récaps |
 | Intégrer des liens | Mettre en forme les messages |
 | Voir les anciens messages | Mettre à jour un message déjà publié |
-| Gérer les salons *(facultatif)* | Créer lui-même la catégorie et les salons manquants |
 
 Ouvrir l'URL générée, choisir « Video Game Project », valider. Le bot n'a besoin ni des droits d'administrateur,
 ni de *Mentionner @everyone*, ni de *Gérer les messages*.
 
-### 3.3 Création automatique des salons
+### 3.3 Les salons
 
-Si la permission *Gérer les salons* est accordée, le bot proposera au premier lancement de créer la catégorie et
-les salons qui manquent. Il affiche la liste et attend une confirmation ; il ne modifie ni ne supprime jamais un
-salon existant. Sans cette permission, il suffit de suivre la section 1.
+Les salons existent déjà (section 1, créés le 30 novembre 2026). Le bot ne crée, ne modifie et ne supprime aucun
+salon : les permissions *Gérer les salons* et *Gérer les webhooks* ne lui servent plus et sont à retirer de son
+rôle. Si le salon `#tableau` est introuvable, le bot répond aux commandes mais ne publie pas d'annonces, et le
+dit dans les journaux.
 
 ### 3.4 Éviter les doublons
 
-Quand le bot publiera lui-même les notifications, il faudra **décocher dans GitLab** les événements qu'il prend
-en charge (section 2.2, étape 4), sinon chaque événement apparaîtra deux fois. L'intégration native pourra rester
-active pour un seul type d'événement, comme filet de sécurité, ou être désactivée entièrement.
+Le bot publie lui-même les événements de tâches dans `#tableau`. Il faut donc **décocher dans GitLab** les
+événements de tâches de l'intégration native (*Settings → Integrations → Discord Notifications*, case *Issue* ou
+*Work item*, section 2.2, étape 4), sinon chaque événement apparaîtra deux fois. Garder cochés les merge
+requests et les pipelines : le bot ne les annonce pas encore (phase 3).
 
 ### 3.5 Correspondance des comptes
 
@@ -173,4 +220,10 @@ Pré-remplie dans `config/projet.toml` :
 | Louis | `louis.landanger` | `heisenberg4576` |
 | Eliott | `eliott.damagnez` | `this_is_some1` |
 
-Si quelqu'un change de pseudo Discord, il met à jour ce fichier ou utilise la commande `/lier`.
+Au démarrage, le bot retrouve chaque membre par son **nom d'utilisateur** Discord (pas le nom d'affichage) et
+note la correspondance. Si quelqu'un change de pseudo, il met à jour ce fichier ou utilise `/lier`.
+
+`/lier` propose la liste des comptes GitLab du projet. Un compte déjà relié à quelqu'un d'autre ne peut pas être
+repris. Le lien repose sur la bonne foi : la confirmation est donc publiée dans le salon, à la vue de tous, pour
+qu'une erreur se remarque. Un lien fait par erreur se corrige en supprimant la ligne correspondante de la table
+`discord_links` du fichier SQLite du serveur, puis en redémarrant l'application.
