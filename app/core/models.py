@@ -247,6 +247,28 @@ class Setup(BaseModel):
     missing_milestones: list[str]
 
 
+class BotStatus(BaseModel):
+    enabled: bool
+    connected: bool
+    guild: str | None
+    linked: list[str]
+
+
+class Capabilities(BaseModel):
+    write: bool
+    write_reason: str | None
+    bot: BotStatus
+
+
+def unknown_capabilities() -> Capabilities:
+    """Valeur de départ, avant la première vérification des droits du token."""
+    return Capabilities(
+        write=False,
+        write_reason="Vérification des droits du token en cours",
+        bot=BotStatus(enabled=False, connected=False, guild=None, linked=[]),
+    )
+
+
 class Snapshot(BaseModel):
     version: int
     generated_at: datetime
@@ -256,6 +278,7 @@ class Snapshot(BaseModel):
     members: list[Member]
     domains: list[Domain]
     setup: Setup
+    capabilities: Capabilities
     deadlines: list[Deadline]
     issues: list[Issue]
     merge_requests: list[MergeRequest]
@@ -269,3 +292,56 @@ class StreamEvent(BaseModel):
     type: Literal["hello", "changed"]
     version: int
     activity: list[Activity]
+
+
+# --- Actions (phase 2) ----------------------------------------------------------------------------
+
+ActionErrorCode = Literal["invalid", "read_only", "forbidden", "not_found", "taken", "setup_needed", "gitlab"]
+
+
+class TakeRequest(BaseModel):
+    force: bool = False
+
+
+class MoveRequest(BaseModel):
+    column: ColumnKey
+    assignee: str | None = None
+    force: bool = False
+
+
+class IdeaRequest(BaseModel):
+    text: str
+    domain: str | None = None
+
+
+class SetupRequest(BaseModel):
+    labels: bool
+    milestones: bool
+
+
+class ActionResult(BaseModel):
+    issue: Issue
+    version: int
+
+
+class SetupFailure(BaseModel):
+    name: str
+    detail: str
+
+
+class SetupResult(BaseModel):
+    created_labels: list[str]
+    created_milestones: list[str]
+    failed: list[SetupFailure]
+    version: int
+
+
+class ActionError(BaseModel):
+    """Corps d'une erreur d'action ; `assignees` n'est présent que pour « taken ».
+
+    L'exception levée par les actions porte le même nom, dans `app.actions`.
+    """
+
+    detail: str
+    code: ActionErrorCode
+    assignees: list[str] | None = None

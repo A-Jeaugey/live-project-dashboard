@@ -66,7 +66,7 @@ class SecurityMiddleware:
         await self.app(scope, receive, send_with_headers)
 
     async def _refuse(self, send: Send) -> None:
-        body = json.dumps({"detail": "Origine de la requête refusée"}).encode()
+        body = json.dumps({"detail": "Origine de la requête refusée", "code": "forbidden"}).encode()
         await send(
             {
                 "type": "http.response.start",

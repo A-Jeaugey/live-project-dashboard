@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 import time
 import uuid
@@ -19,13 +20,23 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlencode
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from joserfc import jwt
 from joserfc.jwk import RSAKey
 from pydantic import BaseModel
 
-from dev.fake_gitlab.data import MEMBERS, PROJECT_ID, PROJECT_PATH, USERS, State, build_state
+from dev.fake_gitlab.data import (
+    BOT_ID,
+    BOT_NAME,
+    BOT_USERNAME,
+    MEMBERS,
+    PROJECT_ID,
+    PROJECT_PATH,
+    USERS,
+    State,
+    build_state,
+)
 
 BASE_URL = os.environ.get("FAKE_GITLAB_URL", "http://127.0.0.1:8001").rstrip("/")
 API_TOKEN = os.environ.get("FAKE_GITLAB_TOKEN", "jeton-de-dev")
@@ -33,6 +44,8 @@ OAUTH_CLIENT_ID = os.environ.get("FAKE_OAUTH_CLIENT_ID", "carnet-dev")
 OAUTH_CLIENT_SECRET = os.environ.get("FAKE_OAUTH_CLIENT_SECRET", "secret-oauth-de-dev")
 WEBHOOK_TARGET = os.environ.get("FAKE_WEBHOOK_TARGET", "http://127.0.0.1:8000/hooks/gitlab")
 WEBHOOK_SECRET = os.environ.get("FAKE_WEBHOOK_SECRET", "secret-webhook-de-dev")
+# Comme un vrai projet dont le webhook est configuré : chaque écriture par l'API envoie aussi son webhook.
+WEBHOOK_ON_WRITE = os.environ.get("FAKE_WEBHOOK_ON_WRITE", "1") not in ("0", "", "false")
 
 app = FastAPI(title="Faux GitLab de développement", docs_url=None, redoc_url=None)
 state: State = build_state(BASE_URL)
@@ -206,6 +219,255 @@ def tags(request: Request) -> JSONResponse:
 @app.get(P, dependencies=[Guard])
 def project() -> dict[str, Any]:
     return state.project
+
+
+# --- API : écritures (utilisées par les actions du tableau de bord et du bot) ---------------------------
+#
+# Elles modifient réellement les données servies plus haut. Comme sur le vrai GitLab, ce qui est écrit avec
+# le token du serveur est signé par son utilisateur technique (BOT_USERNAME), et un token sans la portée
+# « api » est refusé (403). `POST /_dev/token?scopes=read_api` simule un token en lecture seule.
+
+
+def require_write_scope(request: Request, project: str) -> None:
+    guard(request, project)
+    if "api" not in state.token_scopes:
+        raise HTTPException(status_code=403, detail="insufficient_scope")
+
+
+WriteGuard = Depends(require_write_scope)
+
+
+def gitlab_error(status: int, message: Any) -> JSONResponse:
+    """Erreur au format de GitLab : {"message": …}."""
+    return JSONResponse({"message": message}, status_code=status)
+
+
+async def read_body(request: Request) -> dict[str, Any]:
+    """Paramètres d'une écriture : corps JSON ou formulaire, complétés par l'URL, comme l'accepte GitLab."""
+    body: dict[str, Any] = dict(request.query_params)
+    raw = await request.body()
+    if raw:
+        if request.headers.get("content-type", "").startswith("application/json"):
+            body.update(json.loads(raw))
+        else:
+            body.update({key: values[0] for key, values in parse_qs(raw.decode()).items()})
+    return body
+
+
+def name_list(value: Any) -> list[str]:
+    """Liste de noms donnée en liste ou séparée par des virgules."""
+    if value is None:
+        return []
+    items = value if isinstance(value, list) else str(value).split(",")
+    return [str(item).strip() for item in items if str(item).strip()]
+
+
+def new_label(name: str, color: str, description: str | None) -> dict[str, Any]:
+    next_id = max((label["id"] for label in state.labels), default=0) + 1
+    return {
+        "id": next_id,
+        "name": name,
+        "color": color,
+        "text_color": "#FFFFFF",
+        "description": description or None,
+    }
+
+
+def ensure_labels(names: list[str]) -> None:
+    """Comme GitLab : un label inconnu posé sur une issue est créé dans le projet, avec une couleur par défaut."""
+    existing = {label["name"] for label in state.labels}
+    for name in names:
+        if name not in existing:
+            state.labels.append(new_label(name, "#6699CC", None))
+            existing.add(name)
+
+
+def project_users(ids: Any) -> list[dict[str, Any]]:
+    """Comptes à assigner. 0, ou un compte hors du projet, est ignoré : [0] désassigne, comme sur GitLab."""
+    by_id = {member["id"]: member["username"] for member in state.members}
+    people = []
+    for raw in ids if isinstance(ids, list) else [ids]:
+        try:
+            user_id = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if user_id in by_id:
+            people.append(state.user(by_id[user_id]))
+    return people
+
+
+def assignment_note(iid: int, before: list[str], after: list[str]) -> None:
+    """Note système de GitLab : « assigned to @x and unassigned @y »."""
+    added = [f"@{u}" for u in after if u not in before]
+    removed = [f"@{u}" for u in before if u not in after]
+    parts = ([f"assigned to {', '.join(added)}"] if added else []) + (
+        [f"unassigned {', '.join(removed)}"] if removed else []
+    )
+    if not parts:
+        return
+    state.next_note_id += 1
+    created = now_iso()
+    state.notes.setdefault(iid, []).append(
+        {
+            "id": state.next_note_id,
+            "body": " and ".join(parts),
+            "author": state.user(BOT_USERNAME),
+            "created_at": created,
+            "updated_at": created,
+            "system": True,
+            "noteable_type": "Issue",
+        }
+    )
+
+
+def new_issue(title: str, labels: list[str], author: str, description: str = "") -> dict[str, Any]:
+    iid = max(state.issues, default=0) + 1
+    created = now_iso()
+    state.issues[iid] = {
+        "id": 40000 + iid,
+        "iid": iid,
+        "project_id": PROJECT_ID,
+        "title": title,
+        "description": description,
+        "state": "opened",
+        "created_at": created,
+        "updated_at": created,
+        "closed_at": None,
+        "labels": labels,
+        "milestone": None,
+        "assignees": [],
+        "assignee": None,
+        "author": state.user(author),
+        "type": "ISSUE",
+        "user_notes_count": 0,
+        "task_completion_status": {"count": 0, "completed_count": 0},
+        "web_url": f"{state.project_url}/-/issues/{iid}",
+    }
+    state.add_event("opened", "Issue", author, target_iid=iid, target_title=title)
+    return state.issues[iid]
+
+
+def notify(background: BackgroundTasks, iid: int, action: str) -> None:
+    if WEBHOOK_ON_WRITE:
+        background.add_task(_issue_webhook, iid, action)
+
+
+@app.put(P + "/issues/{iid}", dependencies=[WriteGuard])
+async def update_issue(iid: int, request: Request, background: BackgroundTasks) -> Any:
+    current = state.issues.get(iid)
+    if current is None:
+        raise HTTPException(status_code=404, detail="404 Not found")
+    body = await read_body(request)
+
+    labels = name_list(body["labels"]) if "labels" in body else list(current["labels"])
+    removed = set(name_list(body.get("remove_labels")))
+    labels = [label for label in labels if label not in removed]
+    labels += [label for label in name_list(body.get("add_labels")) if label not in labels]
+    ensure_labels(labels)
+    current["labels"] = labels
+
+    if "assignee_ids" in body or "assignee_id" in body:
+        before = [a["username"] for a in current["assignees"]]
+        people = project_users(body.get("assignee_ids", body.get("assignee_id")))
+        current["assignees"], current["assignee"] = people, (people[0] if people else None)
+        assignment_note(iid, before, [a["username"] for a in people])
+
+    for key in ("title", "description"):
+        if key in body:
+            current[key] = str(body[key])
+
+    action = "update"
+    if body.get("state_event") == "close" and current["state"] != "closed":
+        current["state"], current["closed_at"], action = "closed", now_iso(), "close"
+        state.add_event("closed", "Issue", BOT_USERNAME, target_iid=iid, target_title=current["title"])
+    elif body.get("state_event") == "reopen" and current["state"] == "closed":
+        current["state"], current["closed_at"], action = "opened", None, "reopen"
+        state.add_event("reopened", "Issue", BOT_USERNAME, target_iid=iid, target_title=current["title"])
+
+    current["updated_at"] = now_iso()
+    notify(background, iid, action)
+    return current
+
+
+@app.post(P + "/issues", dependencies=[WriteGuard])
+async def create_issue(request: Request, background: BackgroundTasks) -> JSONResponse:
+    body = await read_body(request)
+    title = " ".join(str(body.get("title") or "").split())
+    if not title:
+        return gitlab_error(400, {"title": ["can't be blank"]})
+    if len(title) > 255:
+        return gitlab_error(400, {"title": ["is too long (maximum is 255 characters)"]})
+    labels = name_list(body.get("labels"))
+    ensure_labels(labels)
+    created = new_issue(title, labels, BOT_USERNAME, str(body.get("description") or ""))
+    if body.get("assignee_ids"):
+        people = project_users(body["assignee_ids"])
+        created["assignees"], created["assignee"] = people, (people[0] if people else None)
+    notify(background, created["iid"], "open")
+    return JSONResponse(created, status_code=201)
+
+
+@app.post(P + "/labels", dependencies=[WriteGuard])
+async def create_label(request: Request) -> JSONResponse:
+    body = await read_body(request)
+    name, color = str(body.get("name") or "").strip(), str(body.get("color") or "").strip()
+    if not name or not color:
+        return JSONResponse({"error": "name, color are missing"}, status_code=400)
+    if not re.fullmatch(r"#(?:[0-9A-Fa-f]{3}){1,2}", color):
+        return gitlab_error(400, {"color": ["must be a valid color code"]})
+    if any(label["name"] == name for label in state.labels):
+        return gitlab_error(409, "Label already exists")
+    label = new_label(name, color, body.get("description"))
+    state.labels.append(label)
+    return JSONResponse(label, status_code=201)
+
+
+@app.post(P + "/milestones", dependencies=[WriteGuard])
+async def create_milestone(request: Request) -> JSONResponse:
+    body = await read_body(request)
+    title = str(body.get("title") or "").strip()
+    if not title:
+        return JSONResponse({"error": "title is missing"}, status_code=400)
+    due_date = body.get("due_date") or None
+    if due_date is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(due_date)):
+        return JSONResponse({"error": "due_date is invalid"}, status_code=400)
+    if any(m["title"] == title for m in state.milestones):
+        return gitlab_error(400, {"title": ["has already been taken"]})
+    iid = max((m["iid"] for m in state.milestones), default=0) + 1
+    created = now_iso()
+    milestone = {
+        "id": 700 + iid,
+        "iid": iid,
+        "project_id": PROJECT_ID,
+        "title": title,
+        "description": str(body.get("description") or ""),
+        "state": "active",
+        "due_date": due_date,
+        "start_date": None,
+        "created_at": created,
+        "updated_at": created,
+        "web_url": f"{state.project_url}/-/milestones/{iid}",
+    }
+    state.milestones.append(milestone)
+    return JSONResponse(milestone, status_code=201)
+
+
+@app.get("/api/v4/personal_access_tokens/self")
+def token_self(request: Request) -> dict[str, Any]:
+    """Le token du serveur (un token de projet est le token personnel de son utilisateur technique)."""
+    require_token(request)
+    return {
+        "id": 77,
+        "name": BOT_NAME,
+        "description": "Token du tableau de bord (faux GitLab)",
+        "revoked": False,
+        "active": True,
+        "scopes": state.token_scopes,
+        "user_id": BOT_ID,
+        "created_at": "2026-10-20T08:00:00.000Z",
+        "last_used_at": now_iso(),
+        "expires_at": "2027-07-01",
+    }
 
 
 @app.get("/avatars/{username}.svg")
@@ -431,8 +693,14 @@ def dev_help() -> dict[str, Any]:
             "POST /_dev/issues/{iid}": "modifie une issue : title, labels, assignees, state (opened|closed), par",
             "POST /_dev/issues": "crée une issue : title, labels, par",
             "POST /_dev/merge_requests/{iid}/approve?par=…": "approuve une merge request",
+            "POST /_dev/token?scopes=read_api": "token en lecture seule (scopes=api pour revenir à l'écriture) ; "
+            "l'application le voit à sa prochaine relecture complète",
+            "POST /_dev/labels/supprimer?noms=…": "supprime des labels (par défaut ceux des colonnes) ; comme sur "
+            "GitLab, les issues les perdent aussi",
             "POST /_dev/reset": "remet les données d'exemple à neuf",
         },
+        "api": "les écritures de l'API (PUT issues, POST issues/labels/milestones) modifient les données, "
+        "créent les événements et envoient le webhook (FAKE_WEBHOOK_ON_WRITE=0 pour s'en passer)",
         "option": "ajouter ?webhook=1 pour envoyer aussi le webhook à l'application",
         "exemple": "curl -X POST 'http://127.0.0.1:8001/_dev/issues/12' -H 'Content-Type: application/json' "
         '-d \'{"labels": ["En cours", "gameplay"], "assignees": ["louis.landanger"], "par": "louis.landanger"}\'',
@@ -476,30 +744,9 @@ def dev_update_issue(iid: int, patch: IssuePatch, webhook: bool = False) -> dict
 def dev_create_issue(body: IssueCreate, webhook: bool = False) -> dict[str, Any]:
     if body.par not in USERS:
         raise HTTPException(status_code=400, detail=f"Utilisateur inconnu : {body.par}")
-    iid = max(state.issues) + 1
-    created = now_iso()
-    state.issues[iid] = {
-        "id": 40000 + iid,
-        "iid": iid,
-        "project_id": PROJECT_ID,
-        "title": body.title,
-        "description": "",
-        "state": "opened",
-        "created_at": created,
-        "updated_at": created,
-        "closed_at": None,
-        "labels": body.labels,
-        "milestone": None,
-        "assignees": [],
-        "assignee": None,
-        "author": state.user(body.par),
-        "type": "ISSUE",
-        "user_notes_count": 0,
-        "task_completion_status": {"count": 0, "completed_count": 0},
-        "web_url": f"{state.project_url}/-/issues/{iid}",
-    }
-    state.add_event("opened", "Issue", body.par, target_iid=iid, target_title=body.title)
-    return {"issue": state.issues[iid], "webhook": _issue_webhook(iid, "open") if webhook else "non envoyé"}
+    created = new_issue(body.title, body.labels, body.par)
+    iid = created["iid"]
+    return {"issue": created, "webhook": _issue_webhook(iid, "open") if webhook else "non envoyé"}
 
 
 @app.post("/_dev/merge_requests/{iid}/approve")
@@ -520,6 +767,30 @@ def dev_approve(iid: int, par: str = "louis.landanger", webhook: bool = False) -
         }
         sent = _send_webhook("Merge Request Hook", payload)
     return {"approved_by": state.approvals[iid], "webhook": sent}
+
+
+@app.post("/_dev/token")
+def dev_token(scopes: str = "api") -> dict[str, Any]:
+    state.token_scopes = name_list(scopes)
+    return {
+        "scopes": state.token_scopes,
+        "écriture": "api" in state.token_scopes,
+        "note": "l'application relit les droits du token à sa prochaine relecture complète",
+    }
+
+
+@app.post("/_dev/labels/supprimer")
+def dev_delete_labels(noms: str = "Idée,À faire,En cours") -> dict[str, Any]:
+    names = set(name_list(noms))
+    removed = [label["name"] for label in state.labels if label["name"] in names]
+    state.labels = [label for label in state.labels if label["name"] not in names]
+    touched = []
+    for current in state.issues.values():
+        kept = [label for label in current["labels"] if label not in names]
+        if kept != current["labels"]:
+            current["labels"], current["updated_at"] = kept, now_iso()
+            touched.append(current["iid"])
+    return {"labels_supprimés": removed, "issues_modifiées": touched}
 
 
 @app.post("/_dev/reset")

@@ -1,0 +1,308 @@
+"""Logique pure des actions : déplacements, idées, mise en place, droits du token."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+
+from app.core.columns import ColumnLabels
+from app.core.planning import (
+    MAX_TITLE,
+    READ_ONLY_SCOPE,
+    MovePlan,
+    PlanningError,
+    assess_token,
+    current_column,
+    idea_description,
+    label_names_by_key,
+    missing_labels,
+    move_payload,
+    parse_idea,
+    plan_move,
+    plan_setup,
+)
+from tests import factories
+
+COLUMNS = ColumnLabels(idea="Idée", todo="À faire", doing="En cours")
+IDS = {"arthur.jeaugey": 1, "theo.wu": 2, "louis.landanger": 3}
+
+
+def move(
+    labels,
+    assignees=(),
+    *,
+    closed=False,
+    target,
+    actor="arthur.jeaugey",
+    assignee=None,
+    force=False,
+    names=None,
+):
+    return plan_move(
+        labels=list(labels),
+        assignees=list(assignees),
+        closed=closed,
+        target=target,
+        actor=actor,
+        assignee=assignee,
+        force=force,
+        column_labels=COLUMNS,
+        label_names=names,
+    )
+
+
+# --- plan_move ----------------------------------------------------------------------------------
+
+
+def test_prendre_une_tache_a_faire_libre():
+    plan = move(["À faire", "gameplay"], target="doing", assignee="arthur.jeaugey")
+    assert plan == MovePlan(add_labels=["En cours"], remove_labels=["À faire"], assignees=["arthur.jeaugey"])
+
+
+def test_prendre_une_tache_deja_prise_par_quelqu_un_d_autre_est_un_conflit():
+    with pytest.raises(PlanningError) as error:
+        move(["En cours"], ["theo.wu"], target="doing", assignee="arthur.jeaugey")
+    assert error.value.code == "taken"
+    assert error.value.assignees == ["theo.wu"]
+
+
+def test_forcer_remplace_la_personne_assignee():
+    plan = move(["En cours"], ["theo.wu"], target="doing", assignee="arthur.jeaugey", force=True)
+    assert plan == MovePlan(assignees=["arthur.jeaugey"])
+
+
+def test_prendre_une_tache_qu_on_a_deja_ne_change_rien():
+    assert move(["En cours"], ["arthur.jeaugey"], target="doing", assignee="arthur.jeaugey").is_noop
+
+
+def test_prendre_une_tache_partagee_avec_soi_garde_seulement_soi():
+    plan = move(["En cours"], ["arthur.jeaugey", "theo.wu"], target="doing", assignee="arthur.jeaugey")
+    assert plan == MovePlan(assignees=["arthur.jeaugey"])
+
+
+def test_glisser_en_cours_sans_personne_assigne_l_auteur_de_l_action():
+    plan = move(["À faire"], target="doing", actor="louis.landanger")
+    assert plan.assignees == ["louis.landanger"]
+
+
+def test_glisser_en_cours_garde_les_personnes_deja_assignees():
+    plan = move(["À faire"], ["theo.wu"], target="doing")
+    assert plan == MovePlan(add_labels=["En cours"], remove_labels=["À faire"], assignees=None)
+
+
+def test_rendre_une_tache_retire_l_assignation():
+    plan = move(["En cours", "son"], ["theo.wu"], target="todo")
+    assert plan == MovePlan(add_labels=["À faire"], remove_labels=["En cours"], assignees=[])
+
+
+def test_vers_idee_sans_personne_ne_touche_pas_a_l_assignation():
+    plan = move(["À faire"], target="idea")
+    assert plan == MovePlan(add_labels=["Idée"], remove_labels=["À faire"], assignees=None)
+
+
+def test_retire_tous_les_autres_labels_de_colonne():
+    plan = move(["Idée", "À faire", "En cours"], target="todo")
+    assert plan.add_labels == []
+    assert plan.remove_labels == ["Idée", "En cours"]
+
+
+def test_terminer_ferme_sans_toucher_labels_ni_assignation():
+    assert move(["En cours"], ["theo.wu"], target="done") == MovePlan(state_event="close")
+
+
+def test_terminer_une_tache_deja_fermee_ne_change_rien():
+    assert move(["En cours"], closed=True, target="done").is_noop
+
+
+def test_sortir_une_tache_fermee_la_rouvre_avec_les_labels_d_arrivee():
+    plan = move(["En cours"], ["theo.wu"], closed=True, target="todo")
+    assert plan == MovePlan(
+        add_labels=["À faire"], remove_labels=["En cours"], assignees=[], state_event="reopen"
+    )
+
+
+def test_deja_en_place_ne_change_rien():
+    assert move(["À faire"], target="todo").is_noop
+
+
+def test_comparaison_tolerante_des_labels_et_graphie_de_gitlab():
+    plan = move(["en cours"], ["theo.wu"], target="todo", names={"à faire": "à Faire"})
+    assert plan.add_labels == ["à Faire"]
+    assert plan.remove_labels == ["en cours"]
+
+
+def test_colonne_courante():
+    assert current_column(labels=["À faire"], assignees=[], closed=False, column_labels=COLUMNS) == "todo"
+    assert current_column(labels=["À faire"], assignees=[], closed=True, column_labels=COLUMNS) == "done"
+
+
+# --- move_payload -------------------------------------------------------------------------------
+
+
+def test_corps_de_requete_complet():
+    plan = MovePlan(
+        add_labels=["À faire"],
+        remove_labels=["En cours", "Idée"],
+        assignees=["theo.wu"],
+        state_event="reopen",
+    )
+    assert move_payload(plan, IDS) == {
+        "add_labels": "À faire",
+        "remove_labels": "En cours,Idée",
+        "assignee_ids": [2],
+        "state_event": "reopen",
+    }
+
+
+def test_desassigner_s_ecrit_zero():
+    assert move_payload(MovePlan(assignees=[]), IDS) == {"assignee_ids": [0]}
+
+
+def test_assignation_inchangee_n_apparait_pas():
+    assert move_payload(MovePlan(state_event="close"), IDS) == {"state_event": "close"}
+
+
+def test_compte_inconnu_du_projet():
+    with pytest.raises(PlanningError) as error:
+        move_payload(MovePlan(assignees=["inconnu"]), IDS)
+    assert error.value.code == "invalid"
+    assert "inconnu" in error.value.detail
+
+
+# --- parse_idea ---------------------------------------------------------------------------------
+
+DOMAINS = ["gameplay", "son", "Level design"]
+
+
+def test_idee_simple():
+    idea = parse_idea("  Un boss   final  ", DOMAINS)
+    assert (idea.title, idea.domain) == ("Un boss final", None)
+
+
+def test_domaine_en_fin_de_ligne():
+    idea = parse_idea("Bruit de pas dans le couloir #Son", DOMAINS)
+    assert (idea.title, idea.domain) == ("Bruit de pas dans le couloir", "son")
+
+
+def test_mot_diese_inconnu_reste_dans_le_titre():
+    idea = parse_idea("Corriger le bug #42", DOMAINS)
+    assert (idea.title, idea.domain) == ("Corriger le bug #42", None)
+
+
+def test_domaine_explicite_l_emporte():
+    idea = parse_idea("Bruit de pas #son", DOMAINS, "#GAMEPLAY")
+    assert (idea.title, idea.domain) == ("Bruit de pas", "gameplay")
+
+
+def test_domaine_tolerant_a_la_casse_et_aux_accents_decomposes():
+    domains = [*DOMAINS, "D\u00e9cor"]
+    assert parse_idea("Salle 3", domains, "LEVEL  DESIGN").domain == "Level design"
+    assert parse_idea("Salle 3 #De\u0301cor", domains).domain == "D\u00e9cor"
+
+
+def test_domaine_explicite_inconnu():
+    with pytest.raises(PlanningError, match="Domaine inconnu"):
+        parse_idea("Une idée", DOMAINS, "cuisine")
+
+
+@pytest.mark.parametrize("text", ["", "   ", "#son"])
+def test_titre_vide(text):
+    with pytest.raises(PlanningError, match="vide"):
+        parse_idea(text, DOMAINS)
+
+
+def test_titre_trop_long():
+    parse_idea("x" * MAX_TITLE, DOMAINS)
+    with pytest.raises(PlanningError, match="255"):
+        parse_idea("x" * (MAX_TITLE + 1), DOMAINS)
+
+
+def test_description_d_une_idee():
+    assert idea_description("theo.wu", "dashboard") == "Proposée par @theo.wu depuis le tableau de bord."
+    assert idea_description("theo.wu", "discord") == "Proposée par @theo.wu depuis Discord."
+
+
+# --- plan_setup ---------------------------------------------------------------------------------
+
+NOW = datetime(2026, 11, 27, 13, 0, tzinfo=UTC)
+
+
+def setup_plan(raw_labels, raw_milestones, *, labels=True, milestones=True):
+    return plan_setup(
+        raw_labels=raw_labels,
+        raw_milestones=raw_milestones,
+        config=factories.config(),
+        now=NOW,
+        labels=labels,
+        milestones=milestones,
+    )
+
+
+def test_mise_en_place_sur_projet_vide():
+    plan = setup_plan([], [])
+    assert [label.name for label in plan.labels] == ["Idée", "À faire", "En cours", "gameplay", "son"]
+    assert plan.labels[3].color == "#111111"
+    # « Constitution des groupes » est passée : pas de jalon pour elle.
+    assert [(m.title, m.due_date) for m in plan.milestones] == [
+        ("Remise du CdST", "2026-12-07"),
+        ("Première soutenance", "2027-01-04"),
+    ]
+    assert plan.milestones[0].description == "Échéance du calendrier officiel : semaine du 07/12/2026."
+
+
+def test_mise_en_place_ne_cree_que_ce_qui_manque():
+    plan = setup_plan(
+        [factories.label("idée"), factories.label("À faire"), factories.label("SON")],
+        [factories.milestone(7, "Remise du CdST")],
+    )
+    assert [label.name for label in plan.labels] == ["En cours", "gameplay"]
+    assert [m.title for m in plan.milestones] == ["Première soutenance"]
+
+
+def test_mise_en_place_partielle():
+    assert setup_plan([], [], labels=False).labels == []
+    assert setup_plan([], [], milestones=False).milestones == []
+
+
+def test_titre_du_jalon_configure():
+    config = factories.config(
+        echeances=[
+            {
+                "cle": "x",
+                "titre": "Rendu",
+                "jalon": "Jalon rendu",
+                "semaine_du": "2027-02-01",
+                "date_exacte": "2027-02-03",
+            }
+        ]
+    )
+    plan = plan_setup(raw_labels=[], raw_milestones=[], config=config, now=NOW, labels=False, milestones=True)
+    assert [(m.title, m.due_date) for m in plan.milestones] == [("Jalon rendu", "2027-02-03")]
+
+
+def test_labels_manquants_et_graphie():
+    raw = [factories.label("à Faire"), factories.label("En cours")]
+    assert missing_labels(raw, ["Idée", "À faire", "En cours"]) == ["Idée"]
+    assert label_names_by_key(raw)["à faire"] == "à Faire"
+
+
+# --- assess_token -------------------------------------------------------------------------------
+
+
+def test_token_avec_portee_api():
+    assert assess_token({"scopes": ["api", "read_api"], "active": True, "revoked": False}) == (True, None)
+
+
+def test_token_en_lecture_seule():
+    assert assess_token({"scopes": ["read_api"], "active": True}) == (False, READ_ONLY_SCOPE)
+
+
+def test_token_revoque_ou_expire():
+    assert assess_token({"scopes": ["api"], "active": False})[0] is False
+    assert "révoqué" in (assess_token({"scopes": ["api"], "revoked": True})[1] or "")
+
+
+def test_token_illisible():
+    ok, reason = assess_token(None)
+    assert not ok and reason and "vérifier" in reason

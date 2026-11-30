@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     gitlab_webhook_signing_token: SecretStr = SecretStr("")
     gitlab_min_access_level: int = 10
 
+    discord_bot_token: SecretStr = SecretStr("")
+
     project_config: Path = Path("config/projet.toml")
     frontend_dist: Path = Path("frontend/dist")
     data_dir: Path = Path("data")
@@ -124,6 +126,18 @@ class DeadlineConfig(BaseModel):
         return self
 
 
+class DiscordConfig(BaseModel):
+    """Réglages non secrets du bot Discord. Son jeton est dans `.env` (DISCORD_BOT_TOKEN)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    # Facultatif quand le bot n'est que sur un seul serveur.
+    guild_id: int | None = Field(default=None, alias="serveur_id")
+    board_channel: str = Field(default="tableau", alias="salon_tableau")
+    code_channel: str = Field(default="code", alias="salon_code")
+    announcements_channel: str = Field(default="annonces-projet", alias="salon_annonces")
+
+
 class ProjectMeta(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -141,6 +155,7 @@ class ProjectConfig(BaseModel):
     domains: list[DomainConfig] = Field(default_factory=list, alias="domaines")
     members: list[MemberConfig] = Field(default_factory=list, alias="membres")
     deadlines: list[DeadlineConfig] = Field(default_factory=list, alias="echeances")
+    discord: DiscordConfig = Field(default_factory=DiscordConfig)
 
     @model_validator(mode="after")
     def _check_unique(self) -> ProjectConfig:

@@ -16,7 +16,17 @@ from typing import Any
 
 from app.config import ProjectConfig
 from app.core.calendar import deadline_keys_by_milestone
-from app.core.models import IssueDetail, ProjectInfo, Snapshot, StreamEvent, SyncStatus
+from app.core.models import (
+    BotStatus,
+    Capabilities,
+    Issue,
+    IssueDetail,
+    ProjectInfo,
+    Snapshot,
+    StreamEvent,
+    SyncStatus,
+)
+from app.core.planning import assess_token
 from app.core.snapshot import RawState, build_issue, build_issue_detail, build_snapshot, column_labels_of
 from app.gitlab.bus import EventBus
 from app.gitlab.client import GitLabClient, GitLabError
@@ -75,6 +85,10 @@ class Synchronizer:
         self._last_webhook_at: datetime | None = self._load_last_webhook()
         self._webhook_trusted_until: datetime | None = None
 
+        self._write = False
+        self._write_reason: str | None = "Vérification des droits du token en cours"
+        self._bot = BotStatus(enabled=False, connected=False, guild=None, linked=[])
+
         self._version = 0
         self._digest: str | None = None
         self._seen_activity: set[str] | None = None
@@ -85,6 +99,13 @@ class Synchronizer:
     @property
     def snapshot(self) -> Snapshot:
         return self._snapshot
+
+    def now(self) -> datetime:
+        return self._clock()
+
+    @property
+    def capabilities(self) -> Capabilities:
+        return Capabilities(write=self._write, write_reason=self._write_reason, bot=self._bot)
 
     @property
     def mode(self) -> str:
@@ -162,6 +183,7 @@ class Synchronizer:
     async def _full(self) -> None:
         started = self._clock()
         fresh = await self._fetch_all()
+        await self._check_token()
         if self._last_full_at is not None and self._webhooks_trusted(started) and self._differs(fresh):
             # Un changement est passé sans webhook : on ne leur fait plus confiance.
             log.warning("Changement détecté sans webhook : retour à l'interrogation périodique")
@@ -264,6 +286,57 @@ class Synchronizer:
                 if commit is not None:
                     raw.commits[sha] = commit
 
+    async def _check_token(self) -> None:
+        """Les droits du token, relus à chaque relecture complète. Ne lève jamais."""
+        try:
+            info = await self.client.token_self()
+        except GitLabError as exc:
+            log.warning("Droits du token invérifiables : %s", exc)
+            info = None
+        self._write, self._write_reason = assess_token(info)
+
+    # --- après une écriture ---------------------------------------------------------------------
+
+    async def refresh_issue(self, iid: int, hint: dict[str, Any] | None = None) -> tuple[Issue | None, int]:
+        """Relit une issue juste après une écriture et renvoie sa version à jour avec celle de l'instantané.
+
+        Si la relecture échoue, `hint` (la réponse de GitLab à l'écriture) sert à sa place.
+        """
+        async with self._lock:
+            try:
+                raw_issue = await self.client.issue(iid)
+            except GitLabError as exc:
+                log.warning("Relecture de #%s impossible après écriture : %s", iid, exc)
+                raw_issue = hint
+            if raw_issue is None:
+                self.raw.issues.pop(iid, None)
+            else:
+                self.raw.issues[iid] = raw_issue
+            try:
+                self.raw.events = await self.client.events()
+            except GitLabError as exc:
+                log.warning("Relecture des événements impossible : %s", exc)
+            self._rebuild()
+            issue = next((i for i in self._snapshot.issues if i.iid == iid), None)
+            return issue, self._snapshot.version
+
+    async def refresh_metadata(self) -> int:
+        """Relit labels et jalons (après la mise en place) et renvoie la version de l'instantané."""
+        async with self._lock:
+            await self._guarded(self._incremental)
+            return self._snapshot.version
+
+    async def mark_read_only(self, reason: str) -> None:
+        """GitLab a refusé une écriture : les actions sont désactivées jusqu'à la prochaine vérification."""
+        async with self._lock:
+            self._write, self._write_reason = False, reason
+            self._rebuild()
+
+    async def set_bot_status(self, status: BotStatus) -> None:
+        async with self._lock:
+            self._bot = status
+            self._rebuild()
+
     def _differs(self, fresh: RawState) -> bool:
         return fresh.issues != self.raw.issues or set(fresh.merge_requests) != set(self.raw.merge_requests)
 
@@ -346,6 +419,7 @@ class Synchronizer:
             version=self._version,
             sync=self._status(now),
             project_fallback=self._project_fallback,
+            capabilities=self.capabilities,
         )
 
     def _rebuild(self) -> None:

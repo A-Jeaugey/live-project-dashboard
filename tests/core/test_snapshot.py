@@ -384,8 +384,14 @@ def test_l_instantane_se_serialise_selon_le_contrat():
     data = snapshot(raw).model_dump(mode="json")
     assert set(data) == {
         "version", "generated_at", "sync", "project", "settings", "members", "domains", "setup",
-        "deadlines", "issues", "merge_requests", "pipelines", "playable", "attention", "activity",
+        "capabilities", "deadlines", "issues", "merge_requests", "pipelines", "playable", "attention",
+        "activity",
     }  # fmt: skip
+    assert data["capabilities"] == {
+        "write": False,
+        "write_reason": "Vérification des droits du token en cours",
+        "bot": {"enabled": False, "connected": False, "guild": None, "linked": []},
+    }
     assert data["deadlines"][1]["week_of"] == "2026-12-07"
     assert data["settings"]["column_labels"] == {"idea": "Idée", "todo": "À faire", "doing": "En cours"}
     assert {item["kind"] for item in data["attention"]} == {"mr_waiting", "inconsistent", "member_idle"}

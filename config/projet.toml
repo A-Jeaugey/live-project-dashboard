@@ -22,6 +22,15 @@ fenetre_fait_jours = 14    # durée d'affichage des tâches fermées dans la col
 regle = "pipeline"
 motif_tag = "jouable-*"
 
+# Bot Discord. Son jeton est dans `.env` (DISCORD_BOT_TOKEN), jamais ici ; sans jeton, pas de bot.
+[discord]
+# Identifiant du serveur (mode développeur de Discord → clic droit sur le serveur → Copier l'identifiant).
+# Facultatif tant que le bot n'est invité que sur un seul serveur.
+# serveur_id = 123456789012345678
+salon_tableau = "tableau"            # tâches créées, prises, rendues, fermées, rouvertes
+salon_code = "code"                  # merge requests et relectures (phase 3)
+salon_annonces = "annonces-projet"   # récap du lundi et rappels d'échéance (phase 3)
+
 # Labels de domaine. La couleur sert si le label n'existe pas encore dans GitLab.
 [[domaines]]
 nom = "gameplay"

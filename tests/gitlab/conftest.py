@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime, timedelta
 from typing import Any
@@ -18,6 +19,7 @@ from tests import factories
 BASE = "https://gitlab.example"
 PROJECT = "groupe/jeu"
 API = f"{BASE}/api/v4/projects/groupe%2Fjeu"
+TOKEN_URL = f"{BASE}/api/v4/personal_access_tokens/self"
 FALLBACK = ProjectInfo(name="Jeu", path=PROJECT, web_url=f"{BASE}/{PROJECT}", default_branch="main")
 
 
@@ -59,8 +61,20 @@ class FakeGitLab:
         self.commits: list[dict[str, Any]] = []
         self.tags: list[dict[str, Any]] = []
         self.events: list[dict[str, Any]] = []
+        # Le token du serveur, tel que le décrit GET /personal_access_tokens/self.
+        self.token: dict[str, Any] = {
+            "id": 1,
+            "name": "serveur",
+            "scopes": ["api"],
+            "active": True,
+            "revoked": False,
+        }
+        # Écritures reçues : (méthode, chemin relatif au projet, corps JSON).
+        self.writes: list[tuple[str, str, dict[str, Any]]] = []
         # Réponses forcées pour un chemin donné (relatif au projet), prioritaires sur les données.
         self.overrides: dict[str, httpx.Response] = {}
+        # Réponses forcées pour les seules écritures (« * » : toutes les écritures).
+        self.write_overrides: dict[str, httpx.Response] = {}
         self.log: list[httpx.Request] = []
         self._wire()
 
@@ -86,7 +100,10 @@ class FakeGitLab:
             self.log.append(request)
             if self.down:
                 raise httpx.ConnectError("connexion refusée", request=request)
-            forced = self.overrides.get(request.url.path.split("/projects/groupe/jeu", 1)[-1])
+            relative = request.url.path.split("/projects/groupe/jeu", 1)[-1]
+            forced = self.overrides.get(relative)
+            if forced is None and request.method != "GET":
+                forced = self.write_overrides.get(relative) or self.write_overrides.get("*")
             if forced is not None:
                 return forced
             result = producer(request, **kwargs)
@@ -157,6 +174,78 @@ class FakeGitLab:
         )
         route.get(f"{API}/repository/tags").mock(side_effect=self._json(lambda r: self.tags))
         route.get(f"{API}/events").mock(side_effect=self._json(lambda r: self.events))
+        route.get(TOKEN_URL).mock(side_effect=self._json(lambda r: self.token))
+
+        # --- écritures : elles modifient réellement l'état du faux projet -------------------------
+        def record(request: httpx.Request) -> dict[str, Any]:
+            body = json.loads(request.content or b"{}")
+            relative = request.url.path.split("/projects/groupe/jeu", 1)[-1]
+            self.writes.append((request.method, relative, body))
+            return body
+
+        def user_by_id(user_id: int) -> dict[str, Any] | None:
+            return next((m for m in self.members if m["id"] == user_id), None)
+
+        def update_issue(request: httpx.Request, iid: str):
+            body = record(request)
+            issue = self.issues.get(int(iid))
+            if issue is None:
+                return not_found
+            labels = list(issue["labels"])
+            for name in filter(None, str(body.get("remove_labels", "")).split(",")):
+                labels = [label for label in labels if label != name]
+            for name in filter(None, str(body.get("add_labels", "")).split(",")):
+                if name not in labels:
+                    labels.append(name)
+            issue["labels"] = labels
+            if "assignee_ids" in body:
+                ids = [i for i in body["assignee_ids"] if i]
+                issue["assignees"] = [user_by_id(i) for i in ids if user_by_id(i)]
+            if body.get("state_event") == "close":
+                issue["state"], issue["closed_at"] = "closed", factories.NOW.isoformat()
+            elif body.get("state_event") == "reopen":
+                issue["state"], issue["closed_at"] = "opened", None
+            issue["updated_at"] = factories.NOW.isoformat()
+            return issue
+
+        def create_issue(request: httpx.Request):
+            body = record(request)
+            iid = max(self.issues, default=0) + 1
+            created = factories.issue(
+                iid,
+                title=body["title"],
+                labels=[name for name in str(body.get("labels", "")).split(",") if name],
+                updated_days_ago=0,
+                description=body.get("description", ""),
+            )
+            self.issues[iid] = created
+            return httpx.Response(201, json=created)
+
+        def create_label(request: httpx.Request):
+            body = record(request)
+            if any(label["name"] == body["name"] for label in self.labels):
+                return httpx.Response(409, json={"message": "Label already exists"})
+            created = factories.label(body["name"], body.get("color", "#000000"))
+            self.labels.append(created)
+            return httpx.Response(201, json=created)
+
+        def create_milestone(request: httpx.Request):
+            body = record(request)
+            if any(m["title"] == body["title"] for m in self.milestones):
+                return httpx.Response(400, json={"message": {"title": ["has already been taken"]}})
+            created = {
+                **factories.milestone(100 + len(self.milestones), body["title"]),
+                "due_date": body.get("due_date"),
+            }
+            self.milestones.append(created)
+            return httpx.Response(201, json=created)
+
+        route.put(url__regex=rf"^{re.escape(API)}/issues/(?P<iid>\d+)$").mock(
+            side_effect=self._json(update_issue)
+        )
+        route.post(f"{API}/issues").mock(side_effect=self._json(create_issue))
+        route.post(f"{API}/labels").mock(side_effect=self._json(create_label))
+        route.post(f"{API}/milestones").mock(side_effect=self._json(create_milestone))
 
 
 @pytest.fixture

@@ -69,6 +69,21 @@ class GitLabClient:
         except ValueError as exc:
             raise GitLabError("GitLab a renvoyé une réponse illisible") from exc
 
+    async def _send(self, method: str, path: str, body: dict[str, Any]) -> Any:
+        """Écriture (POST, PUT). Mêmes erreurs que les lectures, plus le motif donné par GitLab."""
+        try:
+            response = await self._http.request(method, path, json=body)
+        except httpx.TimeoutException as exc:
+            raise GitLabError("GitLab ne répond pas (délai dépassé)") from exc
+        except httpx.HTTPError as exc:
+            raise GitLabError(f"GitLab est injoignable ({type(exc).__name__})") from exc
+        if response.status_code >= 400:
+            raise GitLabError(_describe_write_status(response), status=response.status_code)
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise GitLabError("GitLab a renvoyé une réponse illisible") from exc
+
     async def _get_or_none(self, path: str, params: dict[str, Any] | None = None) -> Any | None:
         try:
             return await self._get(path, params)
@@ -135,6 +150,29 @@ class GitLabClient:
 
     async def issue(self, iid: int) -> dict[str, Any] | None:
         return await self._get_or_none(f"{self._project}/issues/{int(iid)}")
+
+    async def update_issue(self, iid: int, changes: dict[str, Any]) -> dict[str, Any]:
+        """Modifie une issue en une seule requête (labels, assignation, état). Renvoie l'issue modifiée."""
+        return await self._send("PUT", f"{self._project}/issues/{int(iid)}", changes)
+
+    async def create_issue(self, fields: dict[str, Any]) -> dict[str, Any]:
+        return await self._send("POST", f"{self._project}/issues", fields)
+
+    async def create_label(self, name: str, color: str, description: str = "") -> dict[str, Any]:
+        return await self._send(
+            "POST", f"{self._project}/labels", {"name": name, "color": color, "description": description}
+        )
+
+    async def create_milestone(self, title: str, due_date: str, description: str = "") -> dict[str, Any]:
+        return await self._send(
+            "POST",
+            f"{self._project}/milestones",
+            {"title": title, "due_date": due_date, "description": description},
+        )
+
+    async def token_self(self) -> dict[str, Any]:
+        """Le token du serveur lui-même : portées, état, expiration."""
+        return await self._get("/personal_access_tokens/self")
 
     async def issue_notes(self, iid: int) -> list[dict[str, Any]]:
         return await self._paginate(
@@ -204,3 +242,17 @@ def _describe_status(status: int) -> str:
     if status >= 500:
         return f"GitLab est en erreur ({status})"
     return f"GitLab a répondu {status}"
+
+
+def _describe_write_status(response: httpx.Response) -> str:
+    """Message d'erreur d'une écriture : le statut, et le motif de GitLab quand il en donne un court."""
+    base = _describe_status(response.status_code)
+    if response.status_code in (400, 409, 422):
+        try:
+            message = response.json().get("message") or response.json().get("error")
+        except (ValueError, AttributeError):
+            message = None
+        if message:
+            text = message if isinstance(message, str) else str(message)
+            return f"GitLab a refusé la demande ({response.status_code}) : {text[:200]}"
+    return base

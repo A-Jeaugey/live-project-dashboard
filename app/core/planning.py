@@ -1,0 +1,303 @@
+"""Ce qu'une action doit écrire dans GitLab. Fonctions pures : ni réseau, ni horloge implicite.
+
+Chaque action se traduit au plus par une requête : une modification d'issue, une création d'issue, ou les
+créations de labels et de jalons de la mise en place.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Literal
+from zoneinfo import ZoneInfo
+
+from app.config import DeadlineConfig, ProjectConfig
+from app.core.calendar import is_past, match_milestone, target_date
+from app.core.columns import ColumnLabels, classify, normalize_label
+from app.core.models import ColumnKey
+
+MAX_TITLE = 255
+
+# Couleurs des labels de colonne créés par la mise en place (les domaines ont la leur dans la config).
+COLUMN_LABEL_COLORS: dict[ColumnKey, str] = {"idea": "#A6A7AE", "todo": "#5D6170", "doing": "#7C9BFF"}
+COLUMN_LABEL_DESCRIPTIONS: dict[ColumnKey, str] = {
+    "idea": "Tableau de bord : une envie, pas encore décidée",
+    "todo": "Tableau de bord : décidé, personne dessus",
+    "doing": "Tableau de bord : quelqu'un travaille dessus",
+}
+
+
+class PlanningError(Exception):
+    """Action impossible telle que demandée. `code` reprend les codes d'erreur du contrat."""
+
+    def __init__(
+        self,
+        code: Literal["invalid", "taken"],
+        detail: str,
+        *,
+        assignees: Sequence[str] | None = None,
+    ) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+        self.assignees = list(assignees) if assignees is not None else None
+
+
+# --- Déplacement d'une issue ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MovePlan:
+    """Modification à faire. `assignees` vaut None quand l'assignation ne change pas."""
+
+    add_labels: list[str] = field(default_factory=list)
+    remove_labels: list[str] = field(default_factory=list)
+    assignees: list[str] | None = None
+    state_event: Literal["close", "reopen"] | None = None
+
+    @property
+    def is_noop(self) -> bool:
+        return not (self.add_labels or self.remove_labels or self.state_event) and self.assignees is None
+
+
+def plan_move(
+    *,
+    labels: Sequence[str],
+    assignees: Sequence[str],
+    closed: bool,
+    target: ColumnKey,
+    actor: str,
+    assignee: str | None,
+    force: bool,
+    column_labels: ColumnLabels,
+    label_names: Mapping[str, str] | None = None,
+) -> MovePlan:
+    """Calcule la modification qui place l'issue dans la colonne `target`.
+
+    Règles (voir `docs/UX.md` §7.2) :
+    - « idea » et « todo » : le label de la colonne seul, plus aucune personne assignée ;
+    - « doing » : le label de la colonne seul ; avec `assignee`, cette personne (conflit si quelqu'un d'autre
+      a déjà la tâche, sauf `force`) ; sans `assignee`, les personnes déjà assignées, ou l'auteur de l'action
+      s'il n'y a personne ;
+    - « done » : fermer l'issue, sans toucher aux labels ni à l'assignation ;
+    - depuis une issue fermée vers une autre colonne : la rouvrir, avec les labels de la colonne d'arrivée.
+    Si l'issue est déjà dans l'état voulu, le plan est vide : rien à écrire.
+
+    `label_names` donne le nom exact des labels existants dans GitLab (clé : forme normalisée), pour
+    réutiliser leur graphie plutôt que celle de la configuration.
+    """
+    current_assignees = list(assignees)
+
+    if target == "done":
+        return MovePlan(state_event=None if closed else "close")
+
+    wanted: dict[ColumnKey, str] = {
+        "idea": column_labels.idea,
+        "todo": column_labels.todo,
+        "doing": column_labels.doing,
+    }
+    target_label = wanted[target]
+    other_labels = {normalize_label(name) for key, name in wanted.items() if key != target}
+
+    present = {normalize_label(label) for label in labels}
+    names = label_names or {}
+    add_labels = (
+        []
+        if normalize_label(target_label) in present
+        else [names.get(normalize_label(target_label), target_label)]
+    )
+    remove_labels = [label for label in labels if normalize_label(label) in other_labels]
+
+    new_assignees: list[str] | None
+    if target in ("idea", "todo"):
+        new_assignees = [] if current_assignees else None
+    elif assignee is not None:
+        others = [person for person in current_assignees if person != assignee]
+        if assignee in current_assignees and not others:
+            new_assignees = None
+        elif current_assignees and assignee not in current_assignees and not force:
+            raise PlanningError(
+                "taken", "Cette tâche est déjà prise par quelqu'un d'autre.", assignees=current_assignees
+            )
+        else:
+            new_assignees = [assignee]
+    else:
+        new_assignees = None if current_assignees else [actor]
+
+    return MovePlan(
+        add_labels=add_labels,
+        remove_labels=remove_labels,
+        assignees=new_assignees,
+        state_event="reopen" if closed else None,
+    )
+
+
+def current_column(
+    *, labels: Sequence[str], assignees: Sequence[str], closed: bool, column_labels: ColumnLabels
+) -> ColumnKey:
+    column, _ = classify(
+        closed=closed, labels=labels, has_assignee=bool(assignees), column_labels=column_labels
+    )
+    return column
+
+
+def move_payload(plan: MovePlan, user_ids: Mapping[str, int]) -> dict[str, Any]:
+    """Corps de la requête PUT. Une assignation vide s'écrit [0] : c'est ainsi que GitLab désassigne."""
+    payload: dict[str, Any] = {}
+    if plan.add_labels:
+        payload["add_labels"] = ",".join(plan.add_labels)
+    if plan.remove_labels:
+        payload["remove_labels"] = ",".join(plan.remove_labels)
+    if plan.assignees is not None:
+        missing = [person for person in plan.assignees if person not in user_ids]
+        if missing:
+            raise PlanningError("invalid", f"Compte GitLab inconnu dans le projet : {', '.join(missing)}.")
+        payload["assignee_ids"] = [user_ids[person] for person in plan.assignees] or [0]
+    if plan.state_event is not None:
+        payload["state_event"] = plan.state_event
+    return payload
+
+
+# --- Création d'une idée ----------------------------------------------------------------------------
+
+_TRAILING_TAG = re.compile(r"^(?P<title>.*?)\s*#(?P<tag>[^\s#]+)\s*$", re.DOTALL)
+
+
+@dataclass(frozen=True)
+class IdeaPlan:
+    title: str
+    domain: str | None
+
+
+def parse_idea(text: str, domains: Iterable[str], explicit_domain: str | None = None) -> IdeaPlan:
+    """Titre et domaine d'une idée notée en une ligne.
+
+    Un « #domaine » final, s'il désigne un domaine connu, devient le domaine et disparaît du titre. Un domaine
+    donné explicitement l'emporte. Un « #mot » final qui n'est pas un domaine reste dans le titre.
+    """
+    known = {normalize_label(d): d for d in domains}
+    title = " ".join(text.split())
+    domain: str | None = None
+
+    match = _TRAILING_TAG.match(title)
+    if match and normalize_label(match.group("tag")) in known:
+        domain = known[normalize_label(match.group("tag"))]
+        title = match.group("title").strip()
+
+    if explicit_domain is not None and explicit_domain.strip():
+        normalized = normalize_label(explicit_domain.lstrip("#"))
+        if normalized not in known:
+            raise PlanningError("invalid", f"Domaine inconnu : « {explicit_domain} ».")
+        domain = known[normalized]
+
+    if not title:
+        raise PlanningError("invalid", "Le titre de l'idée est vide.")
+    if len(title) > MAX_TITLE:
+        raise PlanningError("invalid", f"Le titre dépasse {MAX_TITLE} caractères.")
+    return IdeaPlan(title=title, domain=domain)
+
+
+def idea_description(actor: str, source: Literal["dashboard", "discord"]) -> str:
+    where = "depuis Discord" if source == "discord" else "depuis le tableau de bord"
+    return f"Proposée par @{actor} {where}."
+
+
+# --- Mise en place --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LabelToCreate:
+    name: str
+    color: str
+    description: str
+
+
+@dataclass(frozen=True)
+class MilestoneToCreate:
+    title: str
+    due_date: str
+    description: str
+
+
+@dataclass(frozen=True)
+class SetupPlan:
+    labels: list[LabelToCreate]
+    milestones: list[MilestoneToCreate]
+
+
+def _milestone_description(deadline: DeadlineConfig) -> str:
+    return f"Échéance du calendrier officiel : semaine du {deadline.week_of.strftime('%d/%m/%Y')}."
+
+
+def plan_setup(
+    *,
+    raw_labels: Sequence[Mapping[str, Any]],
+    raw_milestones: Sequence[Mapping[str, Any]],
+    config: ProjectConfig,
+    now: datetime,
+    labels: bool,
+    milestones: bool,
+) -> SetupPlan:
+    """Labels (colonnes puis domaines) et jalons (échéances à venir) qui manquent dans GitLab."""
+    tz = ZoneInfo(config.project.timezone)
+    to_create_labels: list[LabelToCreate] = []
+    if labels:
+        existing = {normalize_label(str(label.get("name", ""))) for label in raw_labels}
+        expected: list[LabelToCreate] = [
+            LabelToCreate(
+                config.columns.idea, COLUMN_LABEL_COLORS["idea"], COLUMN_LABEL_DESCRIPTIONS["idea"]
+            ),
+            LabelToCreate(
+                config.columns.todo, COLUMN_LABEL_COLORS["todo"], COLUMN_LABEL_DESCRIPTIONS["todo"]
+            ),
+            LabelToCreate(
+                config.columns.doing, COLUMN_LABEL_COLORS["doing"], COLUMN_LABEL_DESCRIPTIONS["doing"]
+            ),
+            *(LabelToCreate(d.name, d.color, f"Domaine : {d.name}") for d in config.domains),
+        ]
+        to_create_labels = [label for label in expected if normalize_label(label.name) not in existing]
+
+    to_create_milestones: list[MilestoneToCreate] = []
+    if milestones:
+        for deadline in sorted(config.deadlines, key=target_date):
+            if is_past(deadline, now, tz) or match_milestone(deadline, raw_milestones) is not None:
+                continue
+            to_create_milestones.append(
+                MilestoneToCreate(
+                    title=deadline.milestone_title or deadline.title,
+                    due_date=target_date(deadline).isoformat(),
+                    description=_milestone_description(deadline),
+                )
+            )
+    return SetupPlan(labels=to_create_labels, milestones=to_create_milestones)
+
+
+def missing_labels(raw_labels: Sequence[Mapping[str, Any]], wanted: Iterable[str]) -> list[str]:
+    """Labels attendus absents de GitLab (comparaison tolérante)."""
+    existing = {normalize_label(str(label.get("name", ""))) for label in raw_labels}
+    return [name for name in wanted if normalize_label(name) not in existing]
+
+
+def label_names_by_key(raw_labels: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    return {normalize_label(str(label.get("name", ""))): str(label.get("name", "")) for label in raw_labels}
+
+
+# --- Droits du token ------------------------------------------------------------------------------
+
+READ_ONLY_SCOPE = (
+    "Le token du serveur est en lecture seule (portée « api » manquante) : les actions sont désactivées."
+)
+
+
+def assess_token(info: Mapping[str, Any] | None) -> tuple[bool, str | None]:
+    """Le token permet-il d'écrire ? Réponse de `GET /personal_access_tokens/self`, ou None si illisible."""
+    if not info:
+        return False, "Impossible de vérifier les droits du token du serveur : les actions sont désactivées."
+    if info.get("revoked") or info.get("active") is False:
+        return False, "Le token du serveur est révoqué ou expiré : les actions sont désactivées."
+    scopes = {str(scope) for scope in info.get("scopes") or []}
+    if "api" not in scopes:
+        return False, READ_ONLY_SCOPE
+    return True, None

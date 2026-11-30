@@ -6,16 +6,19 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from starlette.middleware.sessions import SessionMiddleware
 
+from app.actions import ActionError, Actions
 from app.config import ProjectConfig, Settings, get_settings, load_project_config
 from app.core.models import ProjectInfo
 from app.gitlab.client import GitLabClient
 from app.gitlab.sync import Synchronizer
 from app.store.db import Store
-from app.web import api, auth, hooks, static
+from app.web import actions, api, auth, hooks, static
 from app.web.security import SecurityMiddleware, content_security_policy
 
 log = logging.getLogger(__name__)
@@ -43,6 +46,30 @@ def build_synchronizer(settings: Settings, config: ProjectConfig, store: Store |
     )
 
 
+async def start_bot(
+    settings: Settings, config: ProjectConfig, sync: Synchronizer, actions_: Actions, store: Store
+) -> Any:
+    """Démarre le bot Discord si DISCORD_BOT_TOKEN est rempli. Un échec n'arrête jamais le serveur."""
+    token = settings.discord_bot_token.get_secret_value().strip()
+    if not token:
+        log.info("DISCORD_BOT_TOKEN vide : bot Discord désactivé")
+        return None
+    try:
+        # Import local : discord.py n'est chargé que si le bot est configuré.
+        from app.bot.runner import BotRunner
+        from app.bot.service import BotService
+
+        service = BotService(
+            actions=actions_, sync=sync, store=store, config=config, base_url=settings.app_base_url
+        )
+        runner = BotRunner(token, service=service, sync=sync, config=config)
+        await runner.start()
+    except Exception:
+        log.exception("Bot Discord impossible à démarrer ; le tableau de bord continue sans lui")
+        return None
+    return runner
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -62,11 +89,13 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if synchronizer is not None:
             app.state.sync = synchronizer
+            app.state.actions = Actions(synchronizer, config)
             yield
             return
         store = Store(Path(settings.data_dir) / "carnet.sqlite3")
         sync = build_synchronizer(settings, config, store)
         app.state.sync = sync
+        app.state.actions = Actions(sync, config)
         if not settings.gitlab_webhook_secret.get_secret_value() and not (
             settings.gitlab_webhook_signing_token.get_secret_value()
         ):
@@ -74,9 +103,12 @@ def create_app(
                 "Aucun secret de webhook configuré : les webhooks seront refusés, interrogation seule"
             )
         await sync.start()
+        bot = await start_bot(settings, config, sync, app.state.actions, store)
         try:
             yield
         finally:
+            if bot is not None:
+                await bot.stop()
             await sync.stop()
             store.close()
 
@@ -94,6 +126,9 @@ def create_app(
     app.state.deliveries = hooks.DeliveryMemory()
     if synchronizer is not None:
         app.state.sync = synchronizer
+        app.state.actions = Actions(synchronizer, config)
+    app.add_exception_handler(ActionError, actions.action_error_handler)
+    app.add_exception_handler(RequestValidationError, actions.validation_error_handler)
 
     # Ordre : le dernier ajouté est le plus externe. La sécurité enveloppe donc la session.
     app.add_middleware(
@@ -112,6 +147,7 @@ def create_app(
     )
 
     app.include_router(api.router)
+    app.include_router(actions.router)
     app.include_router(auth.router)
     app.include_router(hooks.router)
     app.include_router(static.router)  # en dernier : il attrape toutes les autres adresses

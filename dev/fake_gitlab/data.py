@@ -23,6 +23,8 @@ USERS: dict[str, dict[str, Any]] = {
 }
 MEMBERS = ["arthur.jeaugey", "theo.wu", "samuel.mopty", "louis.landanger", "eliott.damagnez"]
 BOT_USERNAME = f"project_{PROJECT_ID}_bot_0123456789abcdef"
+BOT_ID = 900
+BOT_NAME = "Carnet de bord"
 
 LABELS = [
     ("Idée", "#F2C94C"),
@@ -72,12 +74,23 @@ class State:
     events: list[dict[str, Any]] = field(default_factory=list)
     next_event_id: int = 1000
     next_note_id: int = 500
+    # Portées du token du serveur, renvoyées par GET /personal_access_tokens/self (`/_dev/token` les change).
+    token_scopes: list[str] = field(default_factory=lambda: ["api"])
 
     @property
     def project_url(self) -> str:
         return f"{self.base_url}/{PROJECT_PATH}"
 
     def user(self, username: str) -> dict[str, Any]:
+        if username == BOT_USERNAME:  # l'utilisateur technique du token : auteur des écritures de l'API
+            return {
+                "id": BOT_ID,
+                "username": BOT_USERNAME,
+                "name": BOT_NAME,
+                "state": "active",
+                "avatar_url": None,
+                "web_url": f"{self.base_url}/{BOT_USERNAME}",
+            }
         info = USERS[username]
         return {
             "id": info["id"],
@@ -146,17 +159,7 @@ def build_state(base_url: str, now: datetime | None = None) -> State:
         for iid, title, due in MILESTONES
     ]
     state.members = [{**state.user(username), "access_level": 50} for username in MEMBERS]
-    state.members.append(
-        {
-            "id": 900,
-            "username": BOT_USERNAME,
-            "name": "Carnet de bord",
-            "state": "active",
-            "avatar_url": None,
-            "web_url": f"{base_url}/{BOT_USERNAME}",
-            "access_level": 20,
-        }
-    )
+    state.members.append({**state.user(BOT_USERNAME), "access_level": 20})
 
     def issue(
         iid: int,
