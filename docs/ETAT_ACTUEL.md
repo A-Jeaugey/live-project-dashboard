@@ -157,8 +157,10 @@ Détail : `docs/DECISIONS.md`.
      des comptes reliés ; un compte qui manque se relie avec `/lier` ;
   4. accueil du tableau de bord, tuile « Mise en place » → **Créer dans GitLab** (labels et jalons) : ce sera la
      première écriture sur le vrai projet ;
-  5. dans GitLab, intégration *Discord Notifications* : décocher les événements de tâches (*Work item events*)
-     pour ne pas avoir chaque annonce en double dans `#tableau`.
+  5. **fait le 30 novembre par Arthur** : dans GitLab, intégration *Discord Notifications*, les événements de
+     tâches sont décochés (*A work item is created, closed, or reopened*, et sa variante *confidential*), pour ne
+     pas avoir chaque annonce en double dans `#tableau`. Conséquence : tant que le bot n'est pas en service, plus
+     rien n'annonce les nouvelles tâches dans Discord.
 - [x] Créer les salons Discord et activer les notifications natives (30 novembre, `docs/DISCORD_SETUP.md`).
 - [ ] Retirer au rôle du bot Discord *Gérer les webhooks* et *Gérer les salons*, accordés seulement pour la mise en
       place (*Paramètres du serveur → Rôles → Le surveillant*).
