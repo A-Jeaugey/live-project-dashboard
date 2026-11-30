@@ -1,7 +1,8 @@
 import { useRef, useState, type CSSProperties } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { ColumnGlyph } from "../components/cards";
 import { Agent, Bar, Domain, IssueLink, MiniRing, PageHead, Pill, Rings, Tile } from "../components/bits";
+import { useAiLog } from "../lib/api";
 import { countdown, dayMonth, longDate, plural } from "../lib/format";
 import { useModel, type Model } from "../lib/model";
 import { elapsedBefore, verdict } from "../lib/progress";
@@ -45,6 +46,53 @@ function report(m: Model, d: Deadline, issues: Issue[]): string {
     }
   }
   return lines.join("\n");
+}
+
+/** Sessions d'IA consignées entre l'échéance précédente et celle-ci, avec un lien vers la vue complète. */
+function AiUsage({ deadline }: { deadline: Deadline }) {
+  const { snap } = useModel();
+  const { data: log } = useAiLog();
+  if (!log) return null;
+
+  const previous = snap.deadlines
+    .filter((d) => d.target_date < deadline.target_date)
+    .sort((a, b) => b.target_date.localeCompare(a.target_date))[0];
+  const sessions = log.sessions.filter((s) => (!previous || s.date > previous.target_date) && s.date <= deadline.target_date);
+  const levels = (["N1", "N2", "N3", "N4"] as const).map((level) => [level, sessions.filter((s) => s.level === level).length] as const);
+
+  return (
+    <Tile
+      title="Usage de l'IA sur la période"
+      meta={previous ? `depuis « ${previous.short_title} »` : "depuis le début du projet"}
+      className="col-span-12"
+    >
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        {log.status === "missing" ? (
+          <span className="text-muted">Le registre d'usage de l'IA n'existe pas encore dans le dépôt du jeu.</span>
+        ) : sessions.length === 0 ? (
+          <span className="text-muted">Aucune session consignée sur cette période.</span>
+        ) : (
+          <>
+            <span>
+              <b className="font-semibold">{sessions.length}</b> {plural(sessions.length, "session consignée", "sessions consignées")}
+            </span>
+            <span className="flex flex-wrap gap-1.5">
+              {levels
+                .filter(([, count]) => count > 0)
+                .map(([level, count]) => (
+                  <Pill key={level}>
+                    {level} · {count}
+                  </Pill>
+                ))}
+            </span>
+          </>
+        )}
+        <Link to="/ia" className="ml-auto text-[13.5px] hover:text-lime">
+          Transparence IA →
+        </Link>
+      </div>
+    </Tile>
+  );
 }
 
 function Detail({ deadline }: { deadline: Deadline }) {
@@ -196,6 +244,8 @@ function Detail({ deadline }: { deadline: Deadline }) {
           </Tile>
         </>
       )}
+
+      <AiUsage deadline={deadline} />
     </div>
   );
 }

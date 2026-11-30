@@ -23,6 +23,10 @@
  *   POST /api/ideas              body IdeaRequest  -> ActionResult   (créer une issue « Idée »)
  *   POST /api/setup              body SetupRequest -> SetupResult    (créer les labels et jalons manquants)
  *
+ * Transparence IA (phase 3). Lu dans le dépôt du jeu, gardé en mémoire, relu à chaque relecture complète et à
+ * chaque poussée de code. Session exigée.
+ *   GET  /api/ai-log        -> AiLog
+ *
  * Dates : chaînes ISO 8601 avec fuseau. Jours (`week_of`, `target_date`) : AAAA-MM-JJ.
  */
 
@@ -245,6 +249,7 @@ export interface Snapshot {
   /** Ce que l'organisation attend et que GitLab n'a pas encore. */
   setup: { missing_labels: string[]; missing_milestones: string[] };
   capabilities: Capabilities;
+  automations: Automations;
   deadlines: Deadline[];
   /** Toutes les issues du projet, ouvertes et fermées. */
   issues: Issue[];
@@ -273,6 +278,100 @@ export interface Capabilities {
     /** Membres dont le compte Discord est relié à leur compte GitLab. */
     linked: Username[];
   };
+}
+
+/** Ce que les automatisations (phase 3) ont envoyé dans Discord et ce qu'elles enverront. */
+export type AutomationKind = "recap" | "deadline" | "review" | "stale";
+
+export interface AutomationItem {
+  kind: AutomationKind;
+  /** Lisible tel quel : « Récap du lundi », « Rappel J-7 · Remise du CdST », « Relance de relecture · !7 ». */
+  label: string;
+  /** Date prévue (à venir) ou date d'envoi (déjà parti). */
+  at: string;
+  /** Nom du salon Discord, sans le « # ». */
+  channel: string;
+}
+
+export interface Automations {
+  /** Les automatisations peuvent-elles envoyer quelque chose (bot connecté, salons trouvés) ? */
+  enabled: boolean;
+  /** Pourquoi rien ne partira, en français ; null si tout va bien. */
+  reason: string | null;
+  /** Récap et rappels d'échéance prévus, le plus proche d'abord (six au plus). */
+  upcoming: AutomationItem[];
+  /** Derniers envois, le plus récent d'abord (huit au plus). */
+  recent: AutomationItem[];
+  /** Heure locale (« HH:MM ») de la vérification quotidienne des relectures en retard et des tâches dormantes. */
+  nudge_time: string;
+}
+
+export type AiLevel = "N1" | "N2" | "N3" | "N4";
+
+/** Une ligne valide du registre d'usage de l'IA du dépôt du jeu. */
+export interface AiSession {
+  /** Numéro de la ligne dans le fichier (la première ligne est 1). */
+  line: number;
+  /** Jour de la session, « AAAA-MM-JJ ». */
+  date: string;
+  /** Personnes citées, telles qu'écrites dans le fichier. */
+  humans: string[];
+  /** Celles qui correspondent à un membre du projet (prénom ou compte GitLab, casse ignorée). */
+  members: Username[];
+  tool: string;
+  level: AiLevel;
+  /** Fichiers ou assets cités, sans les accents graves. */
+  files: string[];
+  /** Premier dossier de chaque fichier cité, sans doublon (« src », « assets », « docs »…). */
+  modules: string[];
+  /** Ce que l'IA a fait. */
+  did: string;
+  /** Ce que l'humain a vérifié ou modifié. */
+  checked: string;
+  /** Lien vers le journal de la session ; l'adresse est absolue (page du fichier dans GitLab) ou nulle. */
+  journal: { label: string; url: string | null } | null;
+}
+
+export interface AiLogProblem {
+  line: number;
+  /** En français : « 6 colonnes au lieu de 8 », « niveau inconnu : N5 », « date illisible »… */
+  reason: string;
+  /** La ligne telle qu'elle est dans le fichier (coupée à 300 caractères). */
+  text: string;
+}
+
+/** Commit de la branche par défaut dont le titre contient le marqueur « [IA] ». */
+export interface AiCommit {
+  sha: string;
+  title: string;
+  author_name: string;
+  author: Username | null;
+  at: string;
+  web_url: string;
+}
+
+export interface AiLog {
+  /**
+   * ok      : le fichier existe et a été lu (il peut ne contenir aucune session) ;
+   * missing : le fichier n'existe pas dans le dépôt du jeu ;
+   * error   : GitLab n'a pas pu être lu ; `sessions` garde la dernière lecture réussie, s'il y en a une.
+   */
+  status: "ok" | "missing" | "error";
+  /** Chemin du fichier dans le dépôt du jeu et branche lue. */
+  path: string;
+  ref: string;
+  /** Page du fichier dans GitLab ; null s'il n'existe pas. */
+  web_url: string | null;
+  fetched_at: string | null;
+  sessions: AiSession[];
+  /** Lignes du tableau qui n'ont pas pu être lues. Elles ne bloquent pas les autres. */
+  problems: AiLogProblem[];
+  /** Les plus récents d'abord ; au plus les 200 derniers commits de la branche sont examinés. */
+  commits: AiCommit[];
+  /** Marqueur cherché dans le titre des commits (« [IA] »). */
+  commit_marker: string;
+  /** Les huit colonnes attendues, dans l'ordre, pour rappeler le format quand le fichier manque. */
+  expected_columns: string[];
 }
 
 /**

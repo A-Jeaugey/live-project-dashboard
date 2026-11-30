@@ -13,6 +13,7 @@ const NAV = [
   { to: "/equipe", label: "Équipe" },
   { to: "/echeances", label: "Échéances" },
   { to: "/projet", label: "Projet" },
+  { to: "/ia", label: "IA" },
 ];
 
 function Sync() {

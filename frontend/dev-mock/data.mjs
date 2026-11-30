@@ -228,6 +228,22 @@ export function buildMock({ empty = false, now = Date.now() } = {}) {
       write_reason: "Données d'exemple : les actions ne sont pas branchées dans ce mode.",
       bot: { enabled: false, connected: false, guild: null, linked: [] },
     },
+    automations: {
+      enabled: false,
+      reason: "Données d'exemple : aucun bot n'est branché dans ce mode.",
+      upcoming: [
+        { kind: "recap", label: "Récap du lundi", at: new Date(now + 6 * D).toISOString(), channel: "annonces-projet" },
+        { kind: "deadline", label: "Rappel J-1 · Remise du CdST", at: new Date(now + 6 * D).toISOString(), channel: "annonces-projet" },
+        { kind: "deadline", label: "Rappel J-7 · Validation du CdST", at: new Date(now + 7 * D).toISOString(), channel: "annonces-projet" },
+      ],
+      recent: [
+        { kind: "recap", label: "Récap du lundi", at: new Date(now - 2 * H).toISOString(), channel: "annonces-projet" },
+        { kind: "deadline", label: "Rappel J-7 · Remise du CdST", at: new Date(now - 2 * H).toISOString(), channel: "annonces-projet" },
+        { kind: "review", label: "Relance de relecture · !7", at: new Date(now - 1 * H).toISOString(), channel: "code" },
+        { kind: "stale", label: "Tâche qui dort · #17", at: new Date(now - 1 * H).toISOString(), channel: "tableau" },
+      ],
+      nudge_time: "10:00",
+    },
     deadlines,
     issues,
     merge_requests,
@@ -273,5 +289,80 @@ export function buildIssueDetail(iid, now = Date.now()) {
       body,
       created_at: new Date(now - ago).toISOString(),
     })),
+  };
+}
+
+
+/** Registre d'usage de l'IA d'exemple : une douzaine de sessions, deux lignes mal formées. */
+export function buildAiLog({ empty = false, now = Date.now() } = {}) {
+  const base = "https://gitlab.example/groupe/5-nights-at-epita";
+  const columns = [
+    "Date",
+    "Humain",
+    "IA / outil",
+    "Niveau",
+    "Fichiers ou assets",
+    "Ce que l'IA a fait",
+    "Ce que l'humain a vérifié ou modifié",
+    "Journal",
+  ];
+  const head = { path: "docs/ai/AI_LOG.md", ref: "main", commit_marker: "[IA]", expected_columns: columns };
+  if (empty) return { ...head, status: "missing", web_url: null, fetched_at: new Date(now - 40_000).toISOString(), sessions: [], problems: [], commits: [] };
+
+  const day = (back) => new Date(now - back * D).toISOString().slice(0, 10);
+  const rows = [
+    [44, ["Arthur"], "Claude Code", "N1", ["docs/CdST.md"], "Relecture du plan du cahier des charges, suggestions de structure", "Plan repris à la main, deux sections fusionnées"],
+    [41, ["Théo"], "ChatGPT", "N1", ["src/ia/poursuite.py"], "Explication de l'algorithme A* sur une grille", "Implémentation écrite seul ensuite"],
+    [37, ["Louis"], "Claude Code", "N3", ["src/scene/chargement.py", "src/scene/camera.py"], "Squelette de la scène Panda3D et caméra à la première personne", "Relu ligne par ligne, collisions réécrites"],
+    [30, ["Samuel"], "Midjourney", "N4", ["assets/textures/mur_couloir.png"], "Texture de mur de couloir", "Recadrée et assombrie dans GIMP"],
+    [29, ["Eliott"], "Claude Code", "N2", ["src/ui/menu.py"], "Co-écriture du menu principal", "Disposition et navigation au clavier refaites"],
+    [23, ["Théo"], "Claude Code", "N3", ["src/ia/poursuite.py", "tests/test_poursuite.py"], "Tests unitaires de la poursuite générés à partir du code", "Deux tests corrigés, un cas limite ajouté"],
+    [22, ["Arthur", "Louis"], "Claude Code", "N2", ["src/joueur/deplacement.py"], "Aide au débogage des collisions avec les portes", "Correctif réécrit et testé en jeu"],
+    [16, ["Samuel"], "Suno", "N4", ["assets/son/ambiance_nuit.ogg"], "Boucle d'ambiance nocturne", "Découpée et normalisée dans Audacity"],
+    [15, ["Louis"], "Claude Code", "N3", ["src/scene/lumieres.py"], "Gestion des lumières qui s'éteignent par zone", "Paramètres réglés en jeu, une fonction supprimée"],
+    [9, ["Arthur"], "Claude Code", "N3", ["docs/CdST.md", "docs/planning.md"], "Mise en forme du tableau de répartition des tâches", "Contenu vérifié avec le groupe"],
+    [8, ["Eliott"], "ChatGPT", "N1", ["src/ui/pause.py"], "Conseils sur la gestion des états du menu pause", "Rien n'a été copié"],
+    [3, ["Théo"], "Claude Code", "N2", ["src/ia/patrouille.py"], "Co-écriture du retour à la patrouille", "Machine à états simplifiée"],
+    [1, ["Samuel"], "Claude Code", "N3", ["src/outils/export_plan.py"], "Script d'export du plan de l'étage", "Relu, chemins rendus configurables"],
+  ];
+  const usernames = { Arthur: "arthur.jeaugey", Théo: "theo.wu", Samuel: "samuel.mopty", Louis: "louis.landanger", Eliott: "eliott.damagnez" };
+  const sessions = rows.map(([back, humans, tool, level, files, did, checked], index) => ({
+    line: 8 + index,
+    date: day(back),
+    humans,
+    members: humans.map((h) => usernames[h]),
+    tool,
+    level,
+    files,
+    modules: [...new Set(files.map((f) => f.split("/")[0]))],
+    did,
+    checked,
+    journal: { label: `${day(back)}-session`, url: `${base}/-/blob/main/docs/ai/journal/${day(back)}-session.md` },
+  }));
+  return {
+    ...head,
+    status: "ok",
+    web_url: `${base}/-/blob/main/docs/ai/AI_LOG.md`,
+    fetched_at: new Date(now - 40_000).toISOString(),
+    sessions,
+    problems: [
+      { line: 14, reason: "6 colonnes au lieu de 8", text: "| 2026-11-02 | Louis | Claude Code | N3 | src/scene/portes.py | Portes qui claquent |" },
+      { line: 19, reason: "niveau inconnu : « N5 »", text: "| 2026-11-12 | Eliott | Claude Code | N5 | src/ui/hud.py | Jauge d'endurance | Couleurs changées | — |" },
+    ],
+    commits: [
+      ["a3f91c2e7b", "[IA] feat(ia): retour à la patrouille quand le joueur est perdu", "Théo Wu", "theo.wu", 3],
+      ["9be04d17aa", "[IA] feat(outils): export du plan de l'étage", "Samuel Mopty", "samuel.mopty", 1],
+      ["51c7e0d9f4", "[IA] feat(scene): lumières par zone", "Louis Landanger", "louis.landanger", 15],
+      ["0d2ab46c13", "[IA] test(ia): tests de la poursuite", "Théo Wu", "theo.wu", 23],
+    ]
+      .sort((a, b) => a[4] - b[4])
+      .map(([sha, title, author_name, author, back]) => ({
+        sha: sha.padEnd(40, "0"),
+        title,
+        author_name,
+        author,
+        at: new Date(now - back * D - 3 * H).toISOString(),
+        web_url: `${base}/-/commit/${sha}`,
+      })),
   };
 }

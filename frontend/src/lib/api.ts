@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { IssueDetail, Me, Snapshot } from "./types";
+import type { AiLog, IssueDetail, Me, Snapshot } from "./types";
 
 export class HttpError extends Error {
   status: number;
@@ -46,5 +46,14 @@ export const useIssueDetail = (iid: number | null) =>
     queryFn: () => getJSON<IssueDetail>(`/api/issues/${iid}`),
     enabled: iid !== null,
     staleTime: 15_000,
+    retry: false,
+  });
+
+/** Registre d'usage de l'IA du dépôt du jeu. Il change rarement : relu au retour sur l'onglet, au plus une fois par minute. */
+export const useAiLog = () =>
+  useQuery({
+    queryKey: ["ai-log"],
+    queryFn: () => getJSON<AiLog>("/api/ai-log"),
+    staleTime: 60_000,
     retry: false,
   });

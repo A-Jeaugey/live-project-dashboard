@@ -58,6 +58,18 @@ export function ModelProvider({ snap: received, me, children }: { snap: Snapshot
         },
       };
     }
+    if (!snap.automations) {
+      snap = {
+        ...snap,
+        automations: {
+          enabled: false,
+          reason: "Le serveur ne gère pas encore les automatisations.",
+          upcoming: [],
+          recent: [],
+          nudge_time: "10:00",
+        },
+      };
+    }
     const issues = new Map(snap.issues.map((i) => [i.iid, i]));
     const mrs = new Map(snap.merge_requests.map((m) => [m.iid, m]));
     const members = new Map(snap.members.map((m) => [m.username, m]));

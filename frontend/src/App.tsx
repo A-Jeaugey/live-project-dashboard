@@ -7,6 +7,7 @@ import { LiveProvider } from "./lib/live";
 import { ModelProvider } from "./lib/model";
 import type { Me } from "./lib/types";
 import { UiProvider } from "./lib/ui";
+import { AiLog } from "./pages/AiLog";
 import { Board } from "./pages/Board";
 import { Deadlines } from "./pages/Deadlines";
 import { Login, Splash } from "./pages/Login";
@@ -31,6 +32,7 @@ function Signed({ me }: { me: Me }) {
               <Route path="/echeances" element={<Deadlines />} />
               <Route path="/projet" element={<Project />} />
               <Route path="/point" element={<Weekly />} />
+              <Route path="/ia" element={<AiLog />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
             <IssueSheet />

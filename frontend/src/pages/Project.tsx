@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { OutLink, PageHead, Pill, Tile } from "../components/bits";
-import { ago, agoPrecise, duration, list } from "../lib/format";
+import { ago, agoPrecise, clock, dayMonth, duration, list, weekdayShort } from "../lib/format";
 import { useLive } from "../lib/live";
 import { useModel } from "../lib/model";
 import { EMPTY } from "../lib/voice";
@@ -156,6 +156,49 @@ export function Project() {
               Comptes Discord reliés : {snap.capabilities.bot.linked.length > 0 ? snap.capabilities.bot.linked.map(m.first).join(", ") : "aucun"}.
             </p>
           )}
+        </Tile>
+
+        <Tile
+          title="Automatisations"
+          meta={snap.automations.enabled ? "le bot publie dans Discord" : "à l'arrêt"}
+          className="col-span-12"
+        >
+          {!snap.automations.enabled && snap.automations.reason && (
+            <p className="mb-4 text-[13.5px] text-amber">{snap.automations.reason}</p>
+          )}
+          <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
+            <div>
+              <h3 className="m-0 mb-1 text-[12.5px] font-medium text-faint">Prévu</h3>
+              <ul className="rows">
+                {snap.automations.upcoming.length === 0 && <li className="text-muted">Rien de daté pour l'instant.</li>}
+                {snap.automations.upcoming.map((item) => (
+                  <li key={`${item.kind}-${item.label}-${item.at}`}>
+                    <span className="ellipsis flex-1">{item.label}</span>
+                    <span className="mono text-faint">#{item.channel}</span>
+                    <span className="whitespace-nowrap text-[12.5px] text-muted">
+                      {weekdayShort(item.at)} {dayMonth(item.at)} · {clock(item.at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[12.5px] text-faint">
+                Relectures en retard et tâches qui dorment : une vérification par jour à {snap.automations.nudge_time}.
+              </p>
+            </div>
+            <div>
+              <h3 className="m-0 mb-1 text-[12.5px] font-medium text-faint">Derniers envois</h3>
+              <ul className="rows">
+                {snap.automations.recent.length === 0 && <li className="text-muted">Rien n'a encore été envoyé.</li>}
+                {snap.automations.recent.map((item) => (
+                  <li key={`${item.kind}-${item.label}-${item.at}`}>
+                    <span className="ellipsis flex-1">{item.label}</span>
+                    <span className="mono text-faint">#{item.channel}</span>
+                    <span className="whitespace-nowrap text-[12.5px] text-muted">{ago(item.at, now)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </Tile>
 
         <SetupNote className="col-span-12" />

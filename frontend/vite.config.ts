@@ -28,7 +28,7 @@ function mockApi(): Plugin {
   return {
     name: "mock-api",
     async configureServer(server) {
-      const { buildMock, buildIssueDetail } = await import("./dev-mock/data.mjs");
+      const { buildMock, buildIssueDetail, buildAiLog } = await import("./dev-mock/data.mjs");
       server.middlewares.use((req, res, next) => {
         const url = (req.url ?? "").split("?")[0];
         const json = (body: unknown, status = 200) => {
@@ -39,6 +39,7 @@ function mockApi(): Plugin {
         const empty = process.env.MOCK === "vide";
         if (url === "/api/me") return json(buildMock({ empty }).me);
         if (url === "/api/snapshot") return json(buildMock({ empty }).snapshot);
+        if (url === "/api/ai-log") return json(buildAiLog({ empty }));
         const detail = url.match(/^\/api\/issues\/(\d+)$/);
         if (detail) {
           const issue = buildIssueDetail(Number(detail[1]));
