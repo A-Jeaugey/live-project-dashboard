@@ -199,13 +199,25 @@ Ouvert depuis « Point hebdo → » (accueil, tuile Équipe) et depuis le tablea
 
 ### 4.6 Transparence IA
 
-- Source : `docs/ai/AI_LOG.md` du repo du jeu et commits dont le titre contient `[IA]`.
-- Répartition des sessions par niveau (N1 à N4), par personne, par module, et dans le temps.
-- Tableau des sessions, avec lien vers le journal de chaque session.
-- Lignes mal formées : listées dans un encadré « N lignes à corriger », avec leur numéro et la raison. Le reste
-  s'affiche normalement.
-- Si le fichier n'existe pas encore : l'écran l'indique et rappelle le format attendu.
-- Mise en page sobre et lisible en projection, puisque la vue est destinée au jury.
+Onglet **IA**. Vue destinée au jury : sobre, lisible en projection, sans rien d'interactif à comprendre.
+
+- Source : `docs/ai/AI_LOG.md` du repo du jeu et commits dont le titre contient `[IA]`. La page affiche le fichier
+  tel qu'il est ; l'outil ne le modifie jamais.
+- En tête : le nombre de sessions consignées, la période couverte, le nombre de personnes et de commits marqués.
+- Répartition des sessions **par niveau** (N1 à N4, dans cet ordre), **par personne**, **par dossier** (premier
+  dossier des fichiers cités, les six premiers puis « Autres dossiers ») et **dans le temps** (par semaine). Une
+  session faite à deux compte pour chacune des deux personnes.
+- **Tableau des sessions**, la plus récente en premier, avec un lien vers le journal de chaque session.
+- Lignes mal formées : listées dans un encadré « N lignes à corriger », avec leur numéro et la raison. Elles ne
+  sont pas comptées ; le reste s'affiche normalement.
+- **Commits marqués `[IA]`** de la branche par défaut.
+- Si le fichier n'existe pas encore : l'écran l'indique et rappelle le format attendu (les huit colonnes, les
+  quatre niveaux).
+- Le détail d'une échéance (écran Échéances) rappelle l'usage de l'IA sur la période, avec un lien vers cette vue.
+
+Graphiques : une seule série par graphique, donc une seule couleur et pas de légende ; les valeurs sont écrites
+en clair à côté des barres ; une infobulle (survol ou clavier) ajoute la part du total. Le tableau des sessions
+donne tout le détail sans avoir à survoler quoi que ce soit.
 
 ### 4.7 Téléphone
 
