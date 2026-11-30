@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tomllib
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -138,6 +138,58 @@ class DiscordConfig(BaseModel):
     announcements_channel: str = Field(default="annonces-projet", alias="salon_annonces")
 
 
+WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+
+
+def parse_clock(value: str) -> time:
+    """« HH:MM » → heure. Lève ValueError si le texte n'est pas une heure."""
+    hours, _, minutes = value.strip().partition(":")
+    if not (hours.isdigit() and minutes.isdigit() and len(minutes) == 2):
+        raise ValueError(f"heure attendue au format HH:MM, reçu « {value} »")
+    return time(int(hours), int(minutes))
+
+
+class AiLogConfig(BaseModel):
+    """Registre d'usage de l'IA lu dans le dépôt du jeu (vue « Transparence IA »)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    path: str = Field(default="docs/ai/AI_LOG.md", alias="fichier")
+    commit_marker: str = Field(default="[IA]", alias="marqueur_commit")
+
+
+class AutomationsConfig(BaseModel):
+    """Horaires des automatisations, à l'heure locale du projet (`[projet] fuseau`)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    recap_day: str = Field(default="lundi", alias="recap_jour")
+    recap_time: str = Field(default="09:00", alias="recap_heure")
+    deadline_days: list[int] = Field(default_factory=lambda: [30, 14, 7, 1], alias="rappels_jours")
+    deadline_time: str = Field(default="09:00", alias="rappels_heure")
+    nudge_time: str = Field(default="10:00", alias="relances_heure")
+    review_repeat_days: int = Field(default=2, alias="relance_relecture_jours", ge=1)
+    stale_repeat_days: int = Field(default=7, alias="relance_dormante_jours", ge=1)
+
+    @model_validator(mode="after")
+    def _check(self) -> AutomationsConfig:
+        self.recap_day = self.recap_day.strip().casefold()
+        if self.recap_day not in WEEKDAYS:
+            raise ValueError(f"recap_jour : jour inconnu « {self.recap_day} » (attendu : {', '.join(WEEKDAYS)})")
+        for value in (self.recap_time, self.deadline_time, self.nudge_time):
+            parse_clock(value)
+        if any(days < 0 for days in self.deadline_days):
+            raise ValueError("rappels_jours : les seuils sont des nombres de jours positifs")
+        # Du plus lointain au plus proche, sans doublon.
+        self.deadline_days = sorted(set(self.deadline_days), reverse=True)
+        return self
+
+    @property
+    def recap_weekday(self) -> int:
+        """Jour du récap, 0 = lundi."""
+        return WEEKDAYS.index(self.recap_day)
+
+
 class ProjectMeta(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -156,6 +208,8 @@ class ProjectConfig(BaseModel):
     members: list[MemberConfig] = Field(default_factory=list, alias="membres")
     deadlines: list[DeadlineConfig] = Field(default_factory=list, alias="echeances")
     discord: DiscordConfig = Field(default_factory=DiscordConfig)
+    ai_log: AiLogConfig = Field(default_factory=AiLogConfig, alias="transparence_ia")
+    automations: AutomationsConfig = Field(default_factory=AutomationsConfig, alias="automatisations")
 
     @model_validator(mode="after")
     def _check_unique(self) -> ProjectConfig:

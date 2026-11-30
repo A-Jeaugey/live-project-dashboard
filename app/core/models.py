@@ -269,6 +269,86 @@ def unknown_capabilities() -> Capabilities:
     )
 
 
+# --- Automatisations (phase 3) ----------------------------------------------------------------------
+
+AutomationKind = Literal["recap", "deadline", "review", "stale"]
+
+
+class AutomationItem(BaseModel):
+    kind: AutomationKind
+    label: str
+    at: datetime
+    channel: str
+
+
+class Automations(BaseModel):
+    enabled: bool
+    reason: str | None
+    upcoming: list[AutomationItem]
+    recent: list[AutomationItem]
+    nudge_time: str
+
+
+NO_BOT_REASON = "Pas de bot Discord configuré (DISCORD_BOT_TOKEN vide) : rien n'est envoyé."
+
+
+def idle_automations(nudge_time: str = "10:00") -> Automations:
+    """Valeur de départ : aucun bot, donc aucun envoi, et rien de calculé."""
+    return Automations(enabled=False, reason=NO_BOT_REASON, upcoming=[], recent=[], nudge_time=nudge_time)
+
+
+# --- Transparence IA (phase 3) ----------------------------------------------------------------------
+
+AiLevel = Literal["N1", "N2", "N3", "N4"]
+
+
+class AiJournal(BaseModel):
+    label: str
+    url: str | None
+
+
+class AiSession(BaseModel):
+    line: int
+    date: date
+    humans: list[str]
+    members: list[str]
+    tool: str
+    level: AiLevel
+    files: list[str]
+    modules: list[str]
+    did: str
+    checked: str
+    journal: AiJournal | None
+
+
+class AiLogProblem(BaseModel):
+    line: int
+    reason: str
+    text: str
+
+
+class AiCommit(BaseModel):
+    sha: str
+    title: str
+    author_name: str
+    author: str | None
+    at: datetime
+    web_url: str
+
+
+class AiLog(BaseModel):
+    status: Literal["ok", "missing", "error"]
+    path: str
+    ref: str
+    web_url: str | None
+    fetched_at: datetime | None
+    sessions: list[AiSession]
+    problems: list[AiLogProblem]
+    commits: list[AiCommit]
+    commit_marker: str
+    expected_columns: list[str]
+
+
 class Snapshot(BaseModel):
     version: int
     generated_at: datetime
@@ -279,6 +359,7 @@ class Snapshot(BaseModel):
     domains: list[Domain]
     setup: Setup
     capabilities: Capabilities
+    automations: Automations
     deadlines: list[Deadline]
     issues: list[Issue]
     merge_requests: list[MergeRequest]

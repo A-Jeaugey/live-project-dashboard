@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from app.core.models import IssueDetail, Me, Snapshot, StreamEvent
+from app.core.models import AiLog, IssueDetail, Me, Snapshot, StreamEvent
 from app.gitlab.bus import EventBus
 from app.gitlab.client import GitLabError
 from app.gitlab.sync import Synchronizer
@@ -69,6 +69,13 @@ async def issue_detail(iid: int, request: Request, user: User) -> IssueDetail:
     if detail is None:
         raise HTTPException(status_code=404, detail=f"L'issue #{iid} n'existe pas")
     return detail
+
+
+@router.get("/api/ai-log")
+async def ai_log(request: Request, user: User) -> AiLog:
+    """Registre d'usage de l'IA du dépôt du jeu (vue « Transparence IA »)."""
+    sync: Synchronizer = request.app.state.sync
+    return sync.ai_log
 
 
 @router.get("/api/stream")

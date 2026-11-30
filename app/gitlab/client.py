@@ -229,6 +229,35 @@ class GitLabClient:
     async def tags(self, limit: int = 50) -> list[dict[str, Any]]:
         return await self._get_or_none(f"{self._project}/repository/tags", {"per_page": limit}) or []
 
+    async def commits(self, ref: str, limit: int = 200) -> list[dict[str, Any]]:
+        """Derniers commits d'une branche, les plus récents d'abord (`limit` au plus). Dépôt vide : []."""
+        found: list[dict[str, Any]] = []
+        size = min(PER_PAGE, limit)  # constant d'une page à l'autre, sinon les pages se chevauchent
+        page = 1
+        while len(found) < limit:
+            batch = await self._get_or_none(
+                f"{self._project}/repository/commits", {"ref_name": ref, "per_page": size, "page": page}
+            )
+            if not isinstance(batch, list) or not batch:
+                break
+            found.extend(batch)
+            if len(batch) < size:
+                break
+            page += 1
+        return found[:limit]
+
+    async def file_raw(self, path: str, ref: str) -> str | None:
+        """Contenu brut d'un fichier du dépôt, ou None s'il n'existe pas (ou si le dépôt est vide)."""
+        try:
+            response = await self._request(
+                f"{self._project}/repository/files/{quote(path, safe='')}/raw", {"ref": ref}
+            )
+        except GitLabError as exc:
+            if exc.status == 404:
+                return None
+            raise
+        return response.text
+
 
 def _describe_status(status: int) -> str:
     if status == 401:

@@ -22,7 +22,9 @@ ORIGIN = {"Origin": APP_URL}
 # --- accès ----------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", ["/api/me", "/api/snapshot", "/api/issues/14", "/api/stream"])
+@pytest.mark.parametrize(
+    "path", ["/api/me", "/api/snapshot", "/api/issues/14", "/api/stream", "/api/ai-log"]
+)
 async def test_sans_session_l_api_repond_401(harness, path):
     response = await harness.http.get(path)
     assert response.status_code == 401
@@ -263,6 +265,43 @@ async def test_detail_introuvable_ou_gitlab_en_panne(harness):
 # --- webhooks ---------------------------------------------------------------------------------------
 
 ISSUE_HOOK = {"object_kind": "issue", "project": {"id": 42}, "object_attributes": {"iid": 12}}
+
+
+async def test_le_registre_d_usage_de_l_ia_est_servi_aux_membres(harness):
+    await harness.login()
+    data = (await harness.http.get("/api/ai-log")).json()
+    assert data["status"] == "missing" and data["web_url"] is None
+    assert (data["path"], data["ref"], data["commit_marker"]) == ("docs/ai/AI_LOG.md", "main", "[IA]")
+    assert data["expected_columns"][0] == "Date" and len(data["expected_columns"]) == 8
+    assert set(data) == {
+        "status", "path", "ref", "web_url", "fetched_at", "sessions", "problems", "commits",
+        "commit_marker", "expected_columns",
+    }  # fmt: skip
+
+    harness.gitlab.files["docs/ai/AI_LOG.md"] = (
+        "| 2026-11-20 | Arthur | Claude Code | N2 | `src/a.py` | Écrit | Relu | — |\n"
+    )
+    payload = {"object_kind": "push", "project": {"id": 42, "path_with_namespace": "groupe/jeu"}}
+    response = await post_hook(harness, payload, **{"X-Gitlab-Token": WEBHOOK_SECRET})
+    assert response.status_code == 200
+    await harness.sync._drain_task
+    data = (await harness.http.get("/api/ai-log")).json()
+    assert data["status"] == "ok"
+    assert data["sessions"] == [
+        {
+            "line": 1,
+            "date": "2026-11-20",
+            "humans": ["Arthur"],
+            "members": ["arthur.jeaugey"],
+            "tool": "Claude Code",
+            "level": "N2",
+            "files": ["src/a.py"],
+            "modules": ["src"],
+            "did": "Écrit",
+            "checked": "Relu",
+            "journal": None,
+        }
+    ]
 
 
 async def post_hook(harness, payload=ISSUE_HOOK, **headers):

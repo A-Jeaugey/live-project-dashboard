@@ -15,8 +15,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.config import ProjectConfig
+from app.core.ailog import EXPECTED_COLUMNS, blob_url, marked_commits, parse_ai_log
 from app.core.calendar import deadline_keys_by_milestone
 from app.core.models import (
+    AiLog,
     BotStatus,
     Capabilities,
     Issue,
@@ -27,7 +29,14 @@ from app.core.models import (
     SyncStatus,
 )
 from app.core.planning import assess_token
-from app.core.snapshot import RawState, build_issue, build_issue_detail, build_snapshot, column_labels_of
+from app.core.snapshot import (
+    RawState,
+    build_issue,
+    build_issue_detail,
+    build_project,
+    build_snapshot,
+    column_labels_of,
+)
 from app.gitlab.bus import EventBus
 from app.gitlab.client import GitLabClient, GitLabError
 from app.store.db import Store
@@ -38,6 +47,8 @@ log = logging.getLogger(__name__)
 UPDATED_AFTER_MARGIN = timedelta(seconds=90)
 INTERNAL_ERROR = "Erreur interne pendant la synchronisation"
 STORE_LAST_WEBHOOK = "last_webhook_at"
+# Webhooks qui annoncent du nouveau code : le registre d'usage de l'IA a pu changer.
+PUSH_KINDS = {"push", "tag_push"}
 
 MergeRequestData = tuple[dict[int, dict[str, Any]], dict[int, list[str]], dict[int, list[int]]]
 
@@ -88,6 +99,18 @@ class Synchronizer:
         self._write = False
         self._write_reason: str | None = "Vérification des droits du token en cours"
         self._bot = BotStatus(enabled=False, connected=False, guild=None, linked=[])
+        self._ai_log = AiLog(
+            status="error",  # rien n'a encore été lu
+            path=config.ai_log.path,
+            ref=project_fallback.default_branch,
+            web_url=None,
+            fetched_at=None,
+            sessions=[],
+            problems=[],
+            commits=[],
+            commit_marker=config.ai_log.commit_marker,
+            expected_columns=list(EXPECTED_COLUMNS),
+        )
 
         self._version = 0
         self._digest: str | None = None
@@ -106,6 +129,11 @@ class Synchronizer:
     @property
     def capabilities(self) -> Capabilities:
         return Capabilities(write=self._write, write_reason=self._write_reason, bot=self._bot)
+
+    @property
+    def ai_log(self) -> AiLog:
+        """Registre d'usage de l'IA du dépôt du jeu, tel que lu la dernière fois."""
+        return self._ai_log
 
     @property
     def mode(self) -> str:
@@ -184,6 +212,7 @@ class Synchronizer:
         started = self._clock()
         fresh = await self._fetch_all()
         await self._check_token()
+        await self._refresh_ai_log(fresh)
         if self._last_full_at is not None and self._webhooks_trusted(started) and self._differs(fresh):
             # Un changement est passé sans webhook : on ne leur fait plus confiance.
             log.warning("Changement détecté sans webhook : retour à l'interrogation périodique")
@@ -286,6 +315,52 @@ class Synchronizer:
                 if commit is not None:
                     raw.commits[sha] = commit
 
+    async def _refresh_ai_log(self, raw: RawState) -> None:
+        """Relit le registre d'usage de l'IA et les commits marqués. Ne lève jamais.
+
+        Si GitLab ne répond pas, la dernière lecture réussie est gardée et signalée comme ancienne.
+        """
+        project = build_project(raw.project, self._project_fallback)
+        ref, path = project.default_branch, self.config.ai_log.path
+        marker = self.config.ai_log.commit_marker
+        try:
+            text, commits = await asyncio.gather(self.client.file_raw(path, ref), self.client.commits(ref))
+            sessions, problems = (
+                parse_ai_log(
+                    text,
+                    members=self.config.members,
+                    log_path=path,
+                    project_web_url=project.web_url,
+                    ref=ref,
+                )
+                if text is not None
+                else ([], [])
+            )
+            marked = marked_commits(commits, marker, raw.members, project_web_url=project.web_url)
+        except asyncio.CancelledError:
+            raise
+        except GitLabError as exc:
+            log.warning("Registre d'usage de l'IA illisible : %s", exc)
+            self._ai_log = self._ai_log.model_copy(update={"status": "error"})
+            return
+        except Exception:
+            # Le registre ne doit jamais faire échouer la synchronisation des tâches.
+            log.exception("Erreur inattendue pendant la lecture du registre d'usage de l'IA")
+            self._ai_log = self._ai_log.model_copy(update={"status": "error"})
+            return
+        self._ai_log = AiLog(
+            status="ok" if text is not None else "missing",
+            path=path,
+            ref=ref,
+            web_url=blob_url(project.web_url, ref, path) if text is not None else None,
+            fetched_at=self._clock(),
+            sessions=sessions,
+            problems=problems,
+            commits=marked,
+            commit_marker=marker,
+            expected_columns=list(EXPECTED_COLUMNS),
+        )
+
     async def _check_token(self) -> None:
         """Les droits du token, relus à chaque relecture complète. Ne lève jamais."""
         try:
@@ -387,6 +462,8 @@ class Synchronizer:
                 await self._guarded(lambda: self._refresh_issues(issue_iids))
             else:
                 await self._guarded(self._incremental)
+            if any(kind in PUSH_KINDS for kind, _ in batch):
+                await self._refresh_ai_log(self.raw)
 
     def _webhooks_trusted(self, now: datetime) -> bool:
         return self._webhook_trusted_until is not None and now < self._webhook_trusted_until

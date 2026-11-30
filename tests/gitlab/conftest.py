@@ -6,6 +6,7 @@ import json
 import re
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -59,6 +60,8 @@ class FakeGitLab:
         self.closes: dict[int, list[int]] = {}
         self.pipelines: list[dict[str, Any]] = []
         self.commits: list[dict[str, Any]] = []
+        # Fichiers du dépôt : chemin → contenu (le registre d'usage de l'IA, par exemple).
+        self.files: dict[str, str] = {}
         self.tags: list[dict[str, Any]] = []
         self.events: list[dict[str, Any]] = []
         # Le token du serveur, tel que le décrit GET /personal_access_tokens/self.
@@ -168,7 +171,19 @@ class FakeGitLab:
             side_effect=self._json(one_mr)
         )
         route.get(f"{API}/pipelines").mock(side_effect=self._json(lambda r: self.pipelines))
-        route.get(f"{API}/repository/commits").mock(side_effect=self._json(lambda r: self.commits[:1]))
+        def commits(request: httpx.Request) -> list[dict[str, Any]]:
+            per_page = int(request.url.params.get("per_page", 20))
+            start = (int(request.url.params.get("page", 1)) - 1) * per_page
+            return self.commits[start : start + per_page]
+
+        def raw_file(request: httpx.Request, file: str):
+            content = self.files.get(unquote(file))
+            return not_found if content is None else httpx.Response(200, text=content)
+
+        route.get(f"{API}/repository/commits").mock(side_effect=self._json(commits))
+        route.get(url__regex=rf"^{re.escape(API)}/repository/files/(?P<file>[^/?]+)/raw(\?.*)?$").mock(
+            side_effect=self._json(raw_file)
+        )
         route.get(url__regex=rf"^{re.escape(API)}/repository/commits/(?P<sha>[0-9a-f]+)$").mock(
             side_effect=self._json(commit)
         )

@@ -15,6 +15,7 @@ from app.core.activity import build_activity, is_bot
 from app.core.calendar import build_deadlines, deadline_keys_by_milestone, is_past, match_milestone
 from app.core.columns import ColumnLabels, classify, normalize_label
 from app.core.models import (
+    Automations,
     Capabilities,
     ColumnKey,
     ColumnLabelNames,
@@ -32,6 +33,7 @@ from app.core.models import (
     SnapshotSettings,
     SyncStatus,
     TaskProgress,
+    idle_automations,
     unknown_capabilities,
 )
 from app.core.playable import choose_playable
@@ -324,6 +326,7 @@ def build_snapshot(
     sync: SyncStatus,
     project_fallback: ProjectInfo,
     capabilities: Capabilities | None = None,
+    automations: Automations | None = None,
 ) -> Snapshot:
     """Assemble tout ce que l'interface affiche. Ne lit que `raw`, `config` et `now`."""
     tz = ZoneInfo(config.project.timezone)
@@ -356,6 +359,7 @@ def build_snapshot(
         domains=build_domains(raw.labels, config),
         setup=build_setup(raw, config, now=now, tz=tz),
         capabilities=capabilities or unknown_capabilities(),
+        automations=automations or idle_automations(config.automations.nudge_time),
         deadlines=build_deadlines(config.deadlines, raw.milestones, columns_by_milestone, now=now, tz=tz),
         issues=issues,
         merge_requests=merge_requests,

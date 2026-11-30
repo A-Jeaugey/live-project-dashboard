@@ -384,9 +384,16 @@ def test_l_instantane_se_serialise_selon_le_contrat():
     data = snapshot(raw).model_dump(mode="json")
     assert set(data) == {
         "version", "generated_at", "sync", "project", "settings", "members", "domains", "setup",
-        "capabilities", "deadlines", "issues", "merge_requests", "pipelines", "playable", "attention",
-        "activity",
+        "capabilities", "automations", "deadlines", "issues", "merge_requests", "pipelines", "playable",
+        "attention", "activity",
     }  # fmt: skip
+    assert data["automations"] == {
+        "enabled": False,
+        "reason": "Pas de bot Discord configuré (DISCORD_BOT_TOKEN vide) : rien n'est envoyé.",
+        "upcoming": [],
+        "recent": [],
+        "nudge_time": "10:00",
+    }
     assert data["capabilities"] == {
         "write": False,
         "write_reason": "Vérification des droits du token en cours",
