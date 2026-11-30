@@ -16,11 +16,13 @@ from typing import Any
 import discord
 from discord import app_commands
 
+from app.automations.messages import Outgoing
 from app.bot.accounts import DiscordUser
 from app.bot.notifications import Card, IssueEvent, summary_text
 from app.bot.service import BotService, Reply
 from app.config import ProjectConfig
 from app.core.models import BotStatus, Issue
+from app.core.reminders import ChannelKey
 from app.gitlab.sync import Synchronizer
 
 log = logging.getLogger(__name__)
@@ -160,11 +162,71 @@ class CarnetBot(discord.Client):
         )
         return None
 
-    def board_channel(self) -> discord.TextChannel | None:
+    def _text_channel(self, name: str) -> discord.TextChannel | None:
         if self.guild is None:
             return None
-        name = self.config.discord.board_channel.casefold()
-        return next((c for c in self.guild.text_channels if c.name.casefold() == name), None)
+        wanted = name.casefold()
+        return next((c for c in self.guild.text_channels if c.name.casefold() == wanted), None)
+
+    def board_channel(self) -> discord.TextChannel | None:
+        return self._text_channel(self.config.discord.board_channel)
+
+    # --- envois des automatisations -----------------------------------------------------------------
+
+    def channel_for(self, key: ChannelKey) -> discord.TextChannel | None:
+        """Salon du projet : tâches (`board`), code (`code`) ou annonces (`announcements`)."""
+        if key == "board":
+            return self.board_channel()
+        discord_config = self.config.discord
+        name = discord_config.code_channel if key == "code" else discord_config.announcements_channel
+        return self._text_channel(name)
+
+    def unavailable(self) -> str | None:
+        """Raison pour laquelle rien ne peut être publié maintenant, ou None."""
+        if self.is_closed() or not self.is_ready() or self.guild is None:
+            return "Le bot Discord n'est pas connecté : rien n'est envoyé pour l'instant."
+        return None
+
+    def has_channel(self, key: ChannelKey) -> bool:
+        return self.channel_for(key) is not None
+
+    async def publish(self, key: ChannelKey, message: Outgoing) -> str | None:
+        """Publie un message des automatisations. Rend None s'il est parti, sinon la raison de l'échec.
+
+        Seuls les comptes listés dans `message.mentions` sont notifiés : ni @everyone, ni rôle.
+        """
+        reason = self.unavailable()
+        if reason is not None:
+            return reason
+        channel = self.channel_for(key)
+        if channel is None:
+            return "Salon introuvable sur le serveur Discord."
+        kwargs: dict[str, Any] = {
+            "allowed_mentions": discord.AllowedMentions(
+                everyone=False,
+                roles=False,
+                replied_user=False,
+                users=[discord.Object(id=int(user_id)) for user_id in message.mentions],
+            )
+        }
+        if message.text:
+            kwargs["content"] = message.text
+            # Sans carte, les liens du texte ne doivent pas déplier d'aperçu sous le message.
+            kwargs["suppress_embeds"] = message.card is None
+        if message.card is not None:
+            kwargs["embed"] = to_embed(message.card)
+        if message.link is not None:
+            label, url = message.link
+            view = discord.ui.View(timeout=None)
+            view.add_item(discord.ui.Button(style=discord.ButtonStyle.link, label=label, url=url))
+            kwargs["view"] = view
+        try:
+            await channel.send(**kwargs)
+        except discord.Forbidden:
+            return f"Le bot n'a pas le droit d'écrire dans #{channel.name}."
+        except discord.HTTPException as exc:
+            return f"Discord a refusé le message destiné à #{channel.name} ({exc.status})."
+        return None
 
     # --- événements Discord ---------------------------------------------------------------------------
 

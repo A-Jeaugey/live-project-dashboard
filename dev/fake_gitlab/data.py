@@ -76,6 +76,8 @@ class State:
     next_note_id: int = 500
     # Portées du token du serveur, renvoyées par GET /personal_access_tokens/self (`/_dev/token` les change).
     token_scopes: list[str] = field(default_factory=lambda: ["api"])
+    # Fichiers du dépôt servis par l'API (chemin → contenu) : le registre d'usage de l'IA.
+    files: dict[str, str] = field(default_factory=dict)
 
     @property
     def project_url(self) -> str:
@@ -118,6 +120,91 @@ class State:
         }
         self.events.insert(0, event)
         return event
+
+
+AI_LOG_PATH = "docs/ai/AI_LOG.md"
+
+
+def build_ai_log(now: datetime) -> str:
+    """Registre d'usage de l'IA d'exemple : dix sessions lisibles et deux lignes à corriger."""
+
+    def day(days_ago: int) -> str:
+        return (now - timedelta(days=days_ago)).date().isoformat()
+
+    def journal(days_ago: int, subject: str) -> str:
+        name = f"{day(days_ago)}-{subject}"
+        return f"[{name}](journal/{name}.md)"
+
+    rows = [
+        (
+            f"| {day(40)} | Arthur | Claude Code | N1 | `docs/CDST.md` | Relecture du plan du cahier des "
+            "charges, suggestions de formulation | Arthur a gardé deux suggestions sur cinq et réécrit le "
+            f"reste | {journal(40, 'plan-cdst')} |"
+        ),
+        (
+            f"| {day(33)} | Louis | Claude Code | N3 | `src/scene.py`, `src/main.py` | Prototype de la scène "
+            "Panda3D : fenêtre, caméra, sol | Louis a relu, renommé les fonctions et corrigé la caméra | "
+            f"{journal(33, 'prototype-scene')} |"
+        ),
+        (
+            f"| {day(30)} | Samuel | Meshy | N4 | `assets/models/chaise.glb` | Génération d'un modèle de "
+            "chaise de salle de classe | Samuel a refait la topologie dans Blender et repeint les textures | "
+            f"{journal(30, 'chaise')} |"
+        ),
+        (
+            f"| {day(26)} | Théo | GitHub Copilot | N2 | `src/ai/grille.py` | Complétions pendant l'écriture "
+            "de la grille de navigation | Théo a écrit la structure et les tests lui-même | — |"
+        ),
+        (
+            f"| {day(21)} | Théo et Louis | Claude Code | N3 | `src/ai/poursuite.py`, "
+            "`tests/test_poursuite.py` | Recherche de chemin sur la grille des couloirs, tests unitaires | "
+            "Théo a réécrit l'heuristique ; Louis a relu la merge request | "
+            f"{journal(21, 'ia-de-poursuite')} |"
+        ),
+        # Ligne à corriger : il manque la colonne « Journal ».
+        (
+            f"| {day(18)} | Eliott | ChatGPT | N1 | `src/ui/menu.py` | Explication de l'API DirectGUI de "
+            "Panda3D | Eliott a écrit le menu lui-même |"
+        ),
+        (
+            f"| {day(16)} | Eliott | ChatGPT | N1 | `src/ui/menu.py` | Pistes pour organiser les écrans du "
+            f"menu | Eliott a gardé l'idée d'une pile d'écrans | {journal(16, 'menu')} |"
+        ),
+        (
+            f"| {day(12)} | Samuel | Suno | N4 | `assets/sons/ambiance_couloir.ogg` | Génération d'une "
+            "boucle d'ambiance | Samuel a coupé, bouclé et égalisé le son dans Audacity | "
+            f"{journal(12, 'ambiance')} |"
+        ),
+        # Ligne à corriger : le niveau N5 n'existe pas.
+        (
+            f"| {day(10)} | Théo | Claude Code | N5 | `src/ai/patrouille.py` | Retour à la patrouille quand "
+            f"le joueur est perdu | Théo a relu | {journal(10, 'patrouille')} |"
+        ),
+        (
+            f"| {day(9)} | Arthur | Claude Code | N3 | `src/player.py`, `src/collisions.py` | Déplacements "
+            "du joueur et collisions avec les murs | Arthur a relu, simplifié la gestion des entrées et "
+            f"ajouté deux tests | {journal(9, 'deplacements')} |"
+        ),
+        (
+            f"| {day(5)} | Eliott, Arthur | Claude Code | N2 | `src/ui/pause.py` | Co-écriture de l'écran de "
+            f"pause | Eliott a écrit la logique, Arthur a relu | {journal(5, 'ecran-de-pause')} |"
+        ),
+        (
+            f"| {day(2)} | Louis | Claude Code | N3 | `tools/export_blender.py` | Script d'export des "
+            "modèles Blender vers le format du jeu | Louis a testé sur trois modèles et corrigé les unités | "
+            f"{journal(2, 'export-blender')} |"
+        ),
+    ]
+    header = (
+        "# Registre de l'usage de l'IA\n\n"
+        "Une ligne par session d'IA, la plus récente en bas.\n\n"
+        "Niveaux : **N1** conseil · **N2** co-écriture · **N3** génération relue · "
+        "**N4** génération d'asset.\n\n"
+        "| Date | Humain | IA / outil | Niveau | Fichiers ou assets | Ce que l'IA a fait "
+        "| Ce que l'humain a vérifié ou modifié | Journal |\n"
+        "|---|---|---|---|---|---|---|---|\n"
+    )
+    return header + "\n".join(rows) + "\n"
 
 
 def build_state(base_url: str, now: datetime | None = None) -> State:
@@ -449,19 +536,39 @@ def build_state(base_url: str, now: datetime | None = None) -> State:
     )
 
     last_sha = "a3f9c2e1" + "5b" * 16
+
+    def commit(sha: str, title: str, author: str, days: float) -> dict[str, Any]:
+        return {
+            "id": sha,
+            "short_id": sha[:8],
+            "title": title,
+            "message": title,
+            "author_name": USERS[author]["name"],
+            "author_email": f"{author}@epita.example",
+            "authored_date": ago(days=days),
+            "committed_date": ago(days=days),
+            "created_at": ago(days=days),
+            "web_url": f"{state.project_url}/-/commit/{sha}",
+        }
+
+    # Les plus récents d'abord, comme dans l'API. Certains titres portent le marqueur « [IA] ».
     state.commits = [
         {
-            "id": last_sha,
-            "short_id": last_sha[:8],
-            "title": "Merge branch 'feat/11-prototype-scene' into 'main'",
+            **commit(last_sha, "Merge branch 'feat/11-prototype-scene' into 'main'", "louis.landanger", 2),
             "message": "Merge branch 'feat/11-prototype-scene' into 'main'\n\nCloses #11",
-            "author_name": "Louis Landanger",
-            "authored_date": ago(days=2),
-            "committed_date": ago(days=2),
-            "created_at": ago(days=2),
-            "web_url": f"{state.project_url}/-/commit/{last_sha}",
-        }
+        },
+        commit("c1" * 20, "[IA] tools: export des modèles Blender", "louis.landanger", 2.2),
+        commit("c2" * 20, "ui: écran de pause, logique des boutons", "eliott.damagnez", 5),
+        commit("c3" * 20, "[IA] ui: écran de pause, mise en page", "eliott.damagnez", 5.1),
+        commit("c4" * 20, "[IA] joueur: déplacements et collisions", "arthur.jeaugey", 9),
+        commit("c5" * 20, "assets: ambiance du couloir", "samuel.mopty", 12),
+        commit("c6" * 20, "ia: heuristique de poursuite réécrite", "theo.wu", 20),
+        commit("c7" * 20, "[IA] ia: recherche de chemin sur la grille", "theo.wu", 21),
+        commit("c8" * 20, "ia: grille de navigation des couloirs", "theo.wu", 26),
+        commit("c9" * 20, "[IA] scène: prototype Panda3D", "louis.landanger", 33),
+        commit("ca" * 20, "Premier commit", "arthur.jeaugey", 45),
     ]
+    state.files = {AI_LOG_PATH: build_ai_log(now)}
 
     def event(
         event_id: int, action: str, target_type: str | None, username: str, created: str, **extra: Any

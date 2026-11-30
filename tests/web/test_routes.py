@@ -22,9 +22,7 @@ ORIGIN = {"Origin": APP_URL}
 # --- accès ----------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "path", ["/api/me", "/api/snapshot", "/api/issues/14", "/api/stream", "/api/ai-log"]
-)
+@pytest.mark.parametrize("path", ["/api/me", "/api/snapshot", "/api/issues/14", "/api/stream", "/api/ai-log"])
 async def test_sans_session_l_api_repond_401(harness, path):
     response = await harness.http.get(path)
     assert response.status_code == 401

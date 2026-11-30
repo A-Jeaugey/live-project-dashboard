@@ -70,6 +70,37 @@ async def start_bot(
     return runner
 
 
+BOT_START_FAILED = "Le bot Discord n'a pas pu démarrer : rien n'est envoyé (voir les journaux du serveur)."
+
+
+async def start_automations(
+    settings: Settings, config: ProjectConfig, sync: Synchronizer, store: Store, bot: Any
+) -> Any:
+    """Lance la boucle des automatisations si le bot est configuré. Un échec n'arrête jamais le serveur."""
+    if bot is None:
+        if settings.discord_bot_token.get_secret_value().strip():
+            await sync.set_automations(False, BOT_START_FAILED)
+        return None
+    try:
+        from app.automations.runner import AutomationRunner
+
+        service = bot.bot.service
+        runner = AutomationRunner(
+            sync=sync,
+            store=store,
+            config=config,
+            base_url=settings.app_base_url,
+            sender=bot.bot,
+            # compte GitLab → identifiant Discord, pour mentionner les seules personnes reliées
+            links=lambda: {gitlab: discord_id for discord_id, gitlab in service.links().items()},
+        )
+        await runner.start()
+    except Exception:
+        log.exception("Automatisations impossibles à démarrer ; le tableau de bord continue sans elles")
+        return None
+    return runner
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -104,9 +135,12 @@ def create_app(
             )
         await sync.start()
         bot = await start_bot(settings, config, sync, app.state.actions, store)
+        automations = await start_automations(settings, config, sync, store, bot)
         try:
             yield
         finally:
+            if automations is not None:
+                await automations.stop()
             if bot is not None:
                 await bot.stop()
             await sync.stop()

@@ -18,7 +18,10 @@ from app.config import ProjectConfig
 from app.core.ailog import EXPECTED_COLUMNS, blob_url, marked_commits, parse_ai_log
 from app.core.calendar import deadline_keys_by_milestone
 from app.core.models import (
+    NO_BOT_REASON,
     AiLog,
+    AutomationItem,
+    Automations,
     BotStatus,
     Capabilities,
     Issue,
@@ -29,6 +32,7 @@ from app.core.models import (
     SyncStatus,
 )
 from app.core.planning import assess_token
+from app.core.reminders import upcoming
 from app.core.snapshot import (
     RawState,
     build_issue,
@@ -99,6 +103,9 @@ class Synchronizer:
         self._write = False
         self._write_reason: str | None = "Vérification des droits du token en cours"
         self._bot = BotStatus(enabled=False, connected=False, guild=None, linked=[])
+        # Sans bot, les automatisations n'envoient rien ; leur boucle met cet état à jour quand elle tourne.
+        self._automations_enabled = False
+        self._automations_reason: str | None = NO_BOT_REASON
         self._ai_log = AiLog(
             status="error",  # rien n'a encore été lu
             path=config.ai_log.path,
@@ -412,6 +419,33 @@ class Synchronizer:
             self._bot = status
             self._rebuild()
 
+    async def set_automations(self, enabled: bool, reason: str | None) -> None:
+        """État des automatisations, donné par leur boucle. Reconstruit l'instantané (derniers envois)."""
+        async with self._lock:
+            self._automations_enabled, self._automations_reason = enabled, reason
+            self._rebuild()
+
+    def _automations(self, now: datetime) -> Automations:
+        """Ce qui est prévu et ce qui est parti, relu dans le stockage à chaque instantané."""
+        sent: dict[str, datetime] = {}
+        recent: list[AutomationItem] = []
+        if self._store is not None:
+            try:
+                sent = self._store.sent_reminders()
+                recent = [
+                    AutomationItem(kind=kind, label=label, at=at, channel=channel)  # type: ignore[arg-type]
+                    for kind, label, channel, at in self._store.recent_reminders(8)
+                ]
+            except Exception:
+                log.exception("Envois des automatisations illisibles dans le stockage")
+        return Automations(
+            enabled=self._automations_enabled,
+            reason=self._automations_reason,
+            upcoming=upcoming(self.config, now=now, sent=sent),
+            recent=recent,
+            nudge_time=self.config.automations.nudge_time,
+        )
+
     def _differs(self, fresh: RawState) -> bool:
         return fresh.issues != self.raw.issues or set(fresh.merge_requests) != set(self.raw.merge_requests)
 
@@ -497,6 +531,7 @@ class Synchronizer:
             sync=self._status(now),
             project_fallback=self._project_fallback,
             capabilities=self.capabilities,
+            automations=self._automations(now),
         )
 
     def _rebuild(self) -> None:

@@ -1,15 +1,21 @@
 """État technique conservé sur disque (SQLite). Aucune donnée de tâche n'est stockée ici.
 
-Tables : `kv` (réglages techniques), `discord_links` (compte Discord → compte GitLab) et `discord_messages`
-(message de `#tableau` qui suit chaque issue, pour le modifier au lieu d'en publier un autre).
+Tables : `kv` (réglages techniques), `discord_links` (compte Discord → compte GitLab), `discord_messages`
+(message de `#tableau` qui suit chaque issue, pour le modifier au lieu d'en publier un autre) et
+`sent_reminders` (ce que les automatisations ont déjà envoyé, pour ne rien renvoyer après un redémarrage).
 """
 
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
+
+# Type d'une ligne qui ne correspond à aucun message (passage quotidien des relances, seuil couvert par un
+# autre rappel) : elle empêche un nouvel envoi mais n'apparaît pas dans les derniers envois.
+MARK = "mark"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS kv (
@@ -26,6 +32,13 @@ CREATE TABLE IF NOT EXISTS discord_messages (
     channel_id TEXT NOT NULL,
     message_id TEXT NOT NULL,
     full       INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS sent_reminders (
+    key     TEXT PRIMARY KEY,
+    kind    TEXT NOT NULL,
+    label   TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    sent_at TEXT NOT NULL
 );
 """
 
@@ -99,6 +112,44 @@ class Store:
 
     def forget_discord_message(self, iid: int) -> None:
         self._db.execute("DELETE FROM discord_messages WHERE iid = ?", (iid,))
+
+    # --- envois des automatisations ----------------------------------------------------------------
+
+    def sent_reminders(self) -> dict[str, datetime]:
+        """Clé d'envoi → date du dernier envoi."""
+        rows = self._db.execute("SELECT key, sent_at FROM sent_reminders").fetchall()
+        return {key: datetime.fromisoformat(sent_at) for key, sent_at in rows}
+
+    def mark_reminders(
+        self, keys: Iterable[str], *, kind: str, label: str, channel: str, at: datetime
+    ) -> None:
+        """Enregistre un envoi sous une ou plusieurs clés (une clé déjà connue prend la nouvelle date)."""
+        with self._transaction():
+            self._db.executemany(
+                "INSERT INTO sent_reminders (key, kind, label, channel, sent_at) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET kind = excluded.kind, label = excluded.label, "
+                "channel = excluded.channel, sent_at = excluded.sent_at",
+                [(key, kind, label, channel, at.isoformat()) for key in keys],
+            )
+
+    def recent_reminders(self, limit: int = 8) -> list[tuple[str, str, str, datetime]]:
+        """Derniers messages envoyés : (type, libellé, salon, date), le plus récent d'abord.
+
+        Un message groupé, enregistré sous plusieurs clés, ne compte qu'une fois.
+        """
+        rows = self._db.execute(
+            "SELECT kind, label, channel, sent_at FROM sent_reminders WHERE kind != ? "
+            "GROUP BY kind, label, channel, sent_at ORDER BY sent_at DESC, label LIMIT ?",
+            (MARK, limit),
+        ).fetchall()
+        return [
+            (kind, label, channel, datetime.fromisoformat(sent_at)) for kind, label, channel, sent_at in rows
+        ]
+
+    def prune_reminder_marks(self, now: datetime, keep_days: int = 60) -> None:
+        """Oublie les marques de passage anciennes : elles ne servent que le jour même."""
+        limit = (now - timedelta(days=keep_days)).isoformat()
+        self._db.execute("DELETE FROM sent_reminders WHERE kind = ? AND sent_at < ?", (MARK, limit))
 
     @contextmanager
     def _transaction(self) -> Iterator[None]:

@@ -163,7 +163,11 @@ def test_la_branche_est_encodee_dans_le_lien():
 
 def test_journal_absent_ou_en_texte():
     sessions, problems = parse(
-        HEADER + row(journal="—") + row(journal="") + row(journal="voir le cahier") + row(journal="[x](ftp://a/b)")
+        HEADER
+        + row(journal="—")
+        + row(journal="")
+        + row(journal="voir le cahier")
+        + row(journal="[x](ftp://a/b)")
     )
     assert problems == []
     assert sessions[0].journal is None and sessions[1].journal is None

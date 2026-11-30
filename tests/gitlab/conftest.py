@@ -171,6 +171,7 @@ class FakeGitLab:
             side_effect=self._json(one_mr)
         )
         route.get(f"{API}/pipelines").mock(side_effect=self._json(lambda r: self.pipelines))
+
         def commits(request: httpx.Request) -> list[dict[str, Any]]:
             per_page = int(request.url.params.get("per_page", 20))
             start = (int(request.url.params.get("page", 1)) - 1) * per_page

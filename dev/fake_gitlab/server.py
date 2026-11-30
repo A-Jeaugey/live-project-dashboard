@@ -27,6 +27,7 @@ from joserfc.jwk import RSAKey
 from pydantic import BaseModel
 
 from dev.fake_gitlab.data import (
+    AI_LOG_PATH,
     BOT_ID,
     BOT_NAME,
     BOT_USERNAME,
@@ -35,6 +36,7 @@ from dev.fake_gitlab.data import (
     PROJECT_PATH,
     USERS,
     State,
+    build_ai_log,
     build_state,
 )
 
@@ -209,6 +211,14 @@ def commit(sha: str) -> dict[str, Any]:
 @app.get(P + "/repository/commits", dependencies=[Guard])
 def commits(request: Request) -> JSONResponse:
     return paginated(state.commits, request)
+
+
+@app.get(P + "/repository/files/{file_path:path}/raw", dependencies=[Guard])
+def raw_file(file_path: str) -> Response:
+    content = state.files.get(unquote(file_path))
+    if content is None:
+        raise HTTPException(status_code=404, detail="404 File Not Found")
+    return Response(content, media_type="text/plain; charset=utf-8")
 
 
 @app.get(P + "/repository/tags", dependencies=[Guard])
@@ -697,6 +707,9 @@ def dev_help() -> dict[str, Any]:
             "l'application le voit à sa prochaine relecture complète",
             "POST /_dev/labels/supprimer?noms=…": "supprime des labels (par défaut ceux des colonnes) ; comme sur "
             "GitLab, les issues les perdent aussi",
+            "POST /_dev/registre/retirer": "retire le registre d'usage de l'IA du dépôt (vue « fichier absent ») ; "
+            "avec ?webhook=1, l'application le voit tout de suite",
+            "POST /_dev/registre/remettre": "remet le registre d'exemple (dix sessions, deux lignes à corriger)",
             "POST /_dev/reset": "remet les données d'exemple à neuf",
         },
         "api": "les écritures de l'API (PUT issues, POST issues/labels/milestones) modifient les données, "
@@ -791,6 +804,34 @@ def dev_delete_labels(noms: str = "Idée,À faire,En cours") -> dict[str, Any]:
             current["labels"], current["updated_at"] = kept, now_iso()
             touched.append(current["iid"])
     return {"labels_supprimés": removed, "issues_modifiées": touched}
+
+
+def _push_webhook() -> str:
+    payload = {
+        "object_kind": "push",
+        "event_name": "push",
+        "ref": "refs/heads/main",
+        "project": {"id": PROJECT_ID, "path_with_namespace": PROJECT_PATH},
+    }
+    return _send_webhook("Push Hook", payload)
+
+
+@app.post("/_dev/registre/retirer")
+def dev_remove_ai_log(webhook: bool = False) -> dict[str, Any]:
+    removed = state.files.pop(AI_LOG_PATH, None) is not None
+    result: dict[str, Any] = {"fichier": AI_LOG_PATH, "retiré": removed}
+    if webhook:
+        result["webhook"] = _push_webhook()
+    return result
+
+
+@app.post("/_dev/registre/remettre")
+def dev_restore_ai_log(webhook: bool = False) -> dict[str, Any]:
+    state.files[AI_LOG_PATH] = build_ai_log(state.now)
+    result: dict[str, Any] = {"fichier": AI_LOG_PATH, "remis": True}
+    if webhook:
+        result["webhook"] = _push_webhook()
+    return result
 
 
 @app.post("/_dev/reset")

@@ -287,9 +287,7 @@ def parse_ai_log(
         blocks.append(current)
 
     for block in blocks:
-        has_other_header = (
-            not _is_header(block[0][2]) and len(block) > 1 and _is_separator(block[1][2])
-        )
+        has_other_header = not _is_header(block[0][2]) and len(block) > 1 and _is_separator(block[1][2])
         if has_other_header:
             continue  # un autre tableau du fichier
         for number, line, cells in block:

@@ -175,7 +175,8 @@ class AutomationsConfig(BaseModel):
     def _check(self) -> AutomationsConfig:
         self.recap_day = self.recap_day.strip().casefold()
         if self.recap_day not in WEEKDAYS:
-            raise ValueError(f"recap_jour : jour inconnu « {self.recap_day} » (attendu : {', '.join(WEEKDAYS)})")
+            expected = ", ".join(WEEKDAYS)
+            raise ValueError(f"recap_jour : jour inconnu « {self.recap_day} » (attendu : {expected})")
         for value in (self.recap_time, self.deadline_time, self.nudge_time):
             parse_clock(value)
         if any(days < 0 for days in self.deadline_days):

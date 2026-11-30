@@ -31,6 +31,21 @@ salon_tableau = "tableau"            # tâches créées, prises, rendues, fermé
 salon_code = "code"                  # merge requests et relectures (phase 3)
 salon_annonces = "annonces-projet"   # récap du lundi et rappels d'échéance (phase 3)
 
+# Automatisations du bot (phase 3). Heures locales, dans le fuseau de [projet].
+[automatisations]
+recap_jour = "lundi"            # récap de la semaine, dans le salon des annonces
+recap_heure = "09:00"
+rappels_jours = [30, 14, 7, 1]  # rappels avant chaque échéance (J-30, J-14, J-7, J-1), salon des annonces
+rappels_heure = "09:00"
+relances_heure = "10:00"        # une vérification par jour : relectures en retard et tâches dormantes
+relance_relecture_jours = 2     # une même merge request n'est pas relancée plus souvent
+relance_dormante_jours = 7      # une même tâche dormante n'est pas relancée plus souvent
+
+# Vue « Transparence IA » : registre lu dans le dépôt du jeu, et commits dont le titre porte le marqueur.
+[transparence_ia]
+fichier = "docs/ai/AI_LOG.md"
+marqueur_commit = "[IA]"
+
 # Labels de domaine. La couleur sert si le label n'existe pas encore dans GitLab.
 [[domaines]]
 nom = "gameplay"
