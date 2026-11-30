@@ -1,11 +1,16 @@
 # État actuel
 
-Dernière mise à jour : **27 novembre 2026**, après la refonte en tuiles.
+Dernière mise à jour : **30 novembre 2026**, après le déploiement.
 
 ## Où on en est
 
-**La phase 1 (lecture seule) est écrite et fonctionne sur un ordinateur de développement.** Elle n'est pas encore
-déployée, et la connexion n'a pas encore été essayée avec le vrai GitLab de l'école.
+**La phase 1 (lecture seule) est en ligne sur le serveur d'Arthur.** Le déploiement a été fait par une session
+Claude Code sur ce serveur, à partir de `docs/DEPLOIEMENT.md`. Arthur confirme le 30 novembre 2026 que le
+tableau de bord est accessible et que « tout marche ».
+
+Cette session n'a pas poussé de journal ni de mise à jour de ce fichier : le détail de ce qui a été vérifié en réel
+(webhook reçu ou interrogation seule, signature HMAC essayée ou non, correctifs éventuels) n'est donc pas consigné
+ici. À compléter.
 
 Ce qui existe :
 
@@ -38,14 +43,15 @@ Captures : `docs/apercu/`. Elles montrent des données d'exemple.
 | Affichage d'un projet vide | relu sur captures, avec des données d'exemple vides |
 | Image Docker | construite et lancée dans le bac à sable, avec un Dockerfile adapté à son réseau |
 
-## Ce qui n'a pas pu être vérifié
+## Ce qui reste à confirmer
 
-- **La connexion avec le vrai GitLab de l'école** : il faut d'abord créer l'application OAuth (étape 2 du README).
-- **Les webhooks envoyés par le vrai GitLab**, en particulier la signature HMAC, écrite d'après la convention
-  Standard Webhooks.
-- **Le tunnel Cloudflare** et un `docker compose up` complet sur le serveur.
-- **Le `Dockerfile` tel qu'il est dans le repo** : dans le bac à sable, le réseau imposait d'y ajouter un
-  certificat. Il devrait fonctionner tel quel ailleurs, mais ce n'est pas prouvé.
+D'après Arthur, l'image Docker, le tunnel et la connexion par le GitLab de l'école fonctionnent en réel (le tableau
+de bord est en ligne et il s'y connecte). Restent à confirmer :
+
+- **Les webhooks envoyés par le vrai GitLab** : onglet **Projet**, tuile « Synchronisation » ; « Webhook reçu »
+  si oui, « aucun reçu » si le tableau de bord se contente d'interroger GitLab. La signature HMAC n'a été testée
+  que contre la convention Standard Webhooks.
+- **Le refus d'un compte qui n'est pas membre du projet**, avec un vrai compte de l'école.
 - **Les avatars** : sur le vrai GitLab, ils pointent vers le site de photos de l'école. S'ils ne se chargent pas,
   l'initiale de la personne s'affiche à la place.
 
@@ -69,11 +75,9 @@ Détail : `docs/DECISIONS.md`.
 
 ## À faire par un membre
 
-- [ ] Montrer les captures de `docs/apercu/` aux autres membres, ou lancer l'outil en local (README).
-- [ ] Déployer sur le serveur d'Arthur : confié à une session Claude Code ouverte sur ce serveur, avec le brief
-      `docs/DEPLOIEMENT.md`. Arthur doit y créer lui-même le token de projet (`read_api`, rôle Reporter),
-      l'application OAuth et le tunnel Cloudflare.
-- [ ] Créer le webhook GitLab et cliquer « Test ».
+- [ ] Faire essayer le tableau de bord en ligne aux quatre autres membres.
+- [x] Déployer sur le serveur d'Arthur (30 novembre 2026).
+- [ ] Vérifier que le webhook GitLab arrive (onglet **Projet**, tuile « Synchronisation »).
 - [ ] Créer les salons Discord et activer les notifications natives (`docs/DISCORD_SETUP.md`).
 - [ ] Créer dans GitLab les labels `Idée`, `À faire`, `En cours`, les sept labels de domaine et les jalons, ou
       attendre la phase 2.
@@ -90,8 +94,8 @@ Les réponses par défaut de la session de cadrage sont appliquées. Restent à 
 
 ## Prochaine étape
 
-Déploiement sur le serveur (`docs/DEPLOIEMENT.md`), puis démonstration de la phase 1 au groupe. Après
-validation : **phase 2, les actions**.
+Démonstration de la phase 1 au groupe, en ligne. Après validation : **phase 2, les actions**. Le token du
+serveur devra alors passer à la portée `api`.
 
 1. Module d'écriture unique : prendre une tâche, créer une idée, changer de colonne ; création des labels et
    des jalons manquants après confirmation.
