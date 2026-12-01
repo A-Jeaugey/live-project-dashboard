@@ -84,6 +84,22 @@ et personne n'est retiré.
 
 Dans les trois cas, c'est une issue GitLab avec le label `Idée`, créée en moins de dix secondes.
 
+### 3.3 bis Créer une tâche déjà décidée *(ajout demandé)*
+
+Quand le groupe sait déjà qu'une chose est à faire, elle n'a pas à passer par la colonne des idées.
+
+1. Touche `T` depuis n'importe quel écran (ou « ＋ » en tête de la colonne « À faire », ou la palette, ou la
+   bascule « Idée / Tâche » de la saisie d'idée).
+2. Le titre, puis, au choix : le domaine, l'échéance (parmi celles à venir dont le jalon existe dans GitLab) et
+   « Fini quand… », le critère qui permettra de dire que c'est terminé.
+3. Entrée. La tâche apparaît dans « À faire », sans personne dessus, avec son bouton « Je prends ».
+
+Dans GitLab : une issue avec le label `À faire`, le label de domaine, le jalon de l'échéance, et une description
+qui commence par « **Fini quand :** … », suivie de « Créée par @compte depuis le tableau de bord ».
+
+Le domaine et l'échéance d'une tâche existante se changent dans son détail (deux listes), y compris pour une
+idée notée en une ligne ou une tâche venue de Discord.
+
 ### 3.4 Préparer le point hebdomadaire
 
 1. Le lundi matin, le bot poste le **récap hebdomadaire** dans `#annonces-projet`, avec un bouton vers la vue
@@ -150,14 +166,17 @@ L'accueil est une grille de tuiles (« widgets ») :
 - Actions (phase 2) :
   - **Je prends** sur les fiches « À faire » sans personne ;
   - **glisser une fiche** d'une colonne à l'autre, à la souris (au clavier et au doigt : depuis le détail) ;
+  - **créer une tâche** directement dans « À faire » : touche `T`, ou « ＋ » en tête de la colonne « À faire »
+    (parcours 3.3 bis) ;
   - **noter une idée** : bouton « ＋ Idée » en haut de chaque écran, « ＋ » en tête de la colonne Idées, ou touche
     `I` partout ; un « #domaine » à la fin du texte pose le domaine.
   Chaque action s'affiche tout de suite, puis est confirmée ou annulée selon la réponse de GitLab. Si le token du
   serveur ne peut pas écrire, un bandeau « Lecture seule » l'explique et les boutons disparaissent.
 - **Détail d'une tâche** (panneau latéral) : « Je prends », « Je m'y mets aussi » si quelqu'un l'a déjà,
   « Me retirer » ou « Rendre la tâche » si j'y suis, « Rouvrir », « Marquer fait » (après confirmation),
-  changement de colonne, rangée « Qui est dessus » (un clic ajoute ou retire un membre), puis domaine, échéance,
-  cases cochées, nom de branche à copier, merge requests, description et commentaires.
+  changement de colonne, rangée « Qui est dessus » (un clic ajoute ou retire un membre), puis domaine et échéance
+  (deux listes, qui écrivent dans GitLab dès qu'on choisit), cases cochées, nom de branche à copier, merge
+  requests, description et commentaires.
 - **Une tâche peut être à plusieurs.** Prendre une tâche déjà prise, c'est la rejoindre : personne n'est retiré.
   Retirer quelqu'un d'autre que soi demande une confirmation.
 
@@ -265,6 +284,8 @@ Trois principes :
 |---|---|---|---|
 | Voir l'état du projet | Aujourd'hui | Récap du lundi | Le dashboard pour le détail, Discord pour ne rien rater |
 | Noter une idée | `I` + Entrée | `/idee` | L'idée vient souvent en pleine discussion : il faut pouvoir la noter sur place |
+| Créer une tâche décidée | `T` | — | Demande de choisir une échéance et un critère de fin : mieux avec un formulaire qu'en une ligne |
+| Changer le domaine ou l'échéance | Détail de la tâche | — | Rare, et mieux avec la tâche sous les yeux |
 | Prendre une tâche, ou la rejoindre | Je prends / Je m'y mets aussi | Bouton ou `/prends` | La notification arrive dans Discord, le bouton évite de changer d'outil |
 | Se retirer d'une tâche | Détail de la tâche | — | Rare, et mieux avec la tâche sous les yeux |
 | Voir ses tâches | « Mes tâches » | `/moi` | |
@@ -306,6 +327,7 @@ synthèse ; le bot ne mentionne encore personne. Détail : `docs/DISCORD_SETUP.m
 | Raccourci | Effet |
 |---|---|
 | `I` | Noter une idée (en place) |
+| `T` | Créer une tâche dans « À faire », avec son domaine, son échéance et son critère de fin (en place) |
 | `M` | Filtrer « mes tâches » (en place) |
 | `Échap` | Fermer le panneau de détail, la saisie d'idée ou une confirmation (en place) |
 | `Ctrl K` / `⌘ K` | Palette : chercher une tâche par numéro (« 12 », « #12 ») ou par mots du titre, sans se soucier des accents ; aller à un écran ; noter une idée ; voir ses tâches. `Entrée` ouvre, `Ctrl`/`⌘` + `Entrée` prend la tâche choisie, `Échap` ferme. Aussi ouverte par la loupe de la barre du haut (en place) |
@@ -354,6 +376,11 @@ Chaque déplacement est **une seule** requête GitLab sur l'issue.
 | En cours | label `En cours`, retrait de `Idée` et `À faire`, assignation de la personne qui déplace s'il n'y a personne ; les personnes déjà assignées restent |
 | Fait | fermeture de l'issue, après confirmation (la voie normale reste la merge request avec `Closes #n`) |
 | Depuis Fait | réouverture, puis labels de la colonne d'arrivée |
+
+**Créer une tâche** est une seule requête : l'issue naît avec son label de colonne (`À faire`, ou `Idée`), son
+label de domaine, son jalon et sa description. **Changer le domaine ou l'échéance** est une seule requête aussi :
+le domaine choisi remplace les labels de domaine que porte l'issue, sans toucher à sa colonne ni à ses autres
+labels ; « Aucune » retire le jalon.
 
 **Je prends** équivaut à « vers En cours » en s'ajoutant aux personnes assignées. Une tâche peut avoir
 plusieurs personnes : prendre une tâche déjà prise ne retire personne.

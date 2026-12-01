@@ -202,11 +202,17 @@ class FakeGitLab:
         def user_by_id(user_id: int) -> dict[str, Any] | None:
             return next((m for m in self.members if m["id"] == user_id), None)
 
+        def milestone_by_id(milestone_id: Any) -> dict[str, Any] | None:
+            # Comme GitLab : 0 ou vide retire le jalon.
+            return next((m for m in self.milestones if milestone_id and m["id"] == int(milestone_id)), None)
+
         def update_issue(request: httpx.Request, iid: str):
             body = record(request)
             issue = self.issues.get(int(iid))
             if issue is None:
                 return not_found
+            if "milestone_id" in body:
+                issue["milestone"] = milestone_by_id(body["milestone_id"])
             labels = list(issue["labels"])
             for name in filter(None, str(body.get("remove_labels", "")).split(",")):
                 labels = [label for label in labels if label != name]
@@ -233,6 +239,7 @@ class FakeGitLab:
                 labels=[name for name in str(body.get("labels", "")).split(",") if name],
                 updated_days_ago=0,
                 description=body.get("description", ""),
+                milestone=milestone_by_id(body.get("milestone_id")),
             )
             self.issues[iid] = created
             return httpx.Response(201, json=created)

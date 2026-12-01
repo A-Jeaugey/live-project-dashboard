@@ -16,6 +16,8 @@ ROUTES = [
     ("/api/issues/12/take", {}),
     ("/api/issues/12/move", {"column": "doing"}),
     ("/api/ideas", {"text": "Une idée"}),
+    ("/api/tasks", {"text": "Une tâche"}),
+    ("/api/issues/12/edit", {"deadline": None}),
     ("/api/setup", {"labels": True, "milestones": True}),
 ]
 
@@ -114,6 +116,9 @@ async def test_personne_inconnue(harness):
         ("/api/issues/12/move", {}),
         ("/api/issues/abc/take", {}),
         ("/api/ideas", {"titre": "x"}),
+        ("/api/tasks", {"titre": "x"}),
+        ("/api/tasks", {"text": "x", "column": "doing"}),
+        ("/api/issues/12/edit", {"deadline": 3}),
         ("/api/setup", {"labels": "peut-être"}),
     ],
 )
@@ -196,7 +201,7 @@ async def test_idee_vide(harness):
     response = await harness.http.post("/api/ideas", json={"text": "  "}, headers=ORIGIN)
     assert (response.status_code, response.json()) == (
         400,
-        {"detail": "Le titre de l'idée est vide.", "code": "invalid"},
+        {"detail": "Le titre est vide.", "code": "invalid"},
     )
 
 
@@ -219,3 +224,31 @@ async def test_les_lectures_gardent_leur_format_d_erreur(harness):
     await harness.login()
     response = await harness.http.get("/api/issues/abc")
     assert response.status_code == 422
+
+
+async def test_creer_une_tache_puis_changer_son_echeance(harness):
+    await harness.login()
+    created = await harness.http.post(
+        "/api/tasks",
+        json={"text": "Lampe torche", "deadline": "cdst", "done_when": "elle s'allume"},
+        headers=ORIGIN,
+    )
+    assert created.status_code == 200
+    issue = created.json()["issue"]
+    assert (issue["title"], issue["column"]) == ("Lampe torche", "todo")
+    assert issue["milestone"]["deadline_key"] == "cdst"
+    body = harness.gitlab.writes[0][2]
+    assert body["description"].startswith("**Fini quand :** elle s'allume\n\nCréée par @arthur.jeaugey")
+
+    # Un champ absent n'est pas touché ; un champ à null est retiré.
+    untouched = await harness.http.post(f"/api/issues/{issue['iid']}/edit", json={}, headers=ORIGIN)
+    assert untouched.json()["issue"]["milestone"]["deadline_key"] == "cdst"
+    assert len(harness.gitlab.writes) == 1
+
+    path = f"/api/issues/{issue['iid']}/edit"
+    removed = await harness.http.post(path, json={"deadline": None}, headers=ORIGIN)
+    assert removed.status_code == 200
+    assert removed.json()["issue"]["milestone"] is None
+    assert harness.gitlab.writes[1] == ("PUT", f"/issues/{issue['iid']}", {"milestone_id": 0})
+    snapshot = (await harness.http.get("/api/snapshot")).json()
+    assert next(i for i in snapshot["issues"] if i["iid"] == issue["iid"])["milestone"] is None

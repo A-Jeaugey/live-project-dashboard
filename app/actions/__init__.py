@@ -15,16 +15,21 @@ from app.core.activity import is_bot
 from app.core.columns import normalize_label
 from app.core.models import ActionErrorCode, ActionResult, ColumnKey, SetupFailure, SetupResult
 from app.core.planning import (
+    KEEP,
+    Keep,
     PlanningError,
+    clean_done_when,
     current_column,
     idea_description,
     label_names_by_key,
     missing_labels,
     move_payload,
     parse_idea,
+    plan_edit,
     plan_leave,
     plan_move,
     plan_setup,
+    task_description,
 )
 from app.core.snapshot import column_labels_of
 from app.gitlab.client import GitLabError
@@ -217,34 +222,105 @@ class Actions:
             )
             return await self._result(iid, updated if isinstance(updated, dict) else None)
 
+    def _milestone_id(self, deadline_key: str) -> int:
+        """Identifiant GitLab du jalon d'une échéance du calendrier (`Deadline.key`)."""
+        deadline = next((d for d in self.sync.snapshot.deadlines if d.key == deadline_key), None)
+        if deadline is None:
+            raise ActionError("invalid", f"Échéance inconnue : « {deadline_key} ».")
+        if deadline.milestone is None:
+            raise ActionError(
+                "setup_needed",
+                f"L'échéance « {deadline.title} » n'a pas encore de jalon dans GitLab. "
+                "Crée-le d'abord depuis la tuile « Mise en place ».",
+            )
+        return deadline.milestone.id
+
     async def create_idea(
         self, text: str, *, actor: str, domain: str | None = None, source: Source = "dashboard"
     ) -> ActionResult:
         """Crée une issue « Idée », avec un domaine éventuel."""
+        return await self.create_task(text, actor=actor, domain=domain, column="idea", source=source)
+
+    async def create_task(
+        self,
+        text: str,
+        *,
+        actor: str,
+        domain: str | None = None,
+        column: Literal["idea", "todo"] = "todo",
+        deadline: str | None = None,
+        done_when: str | None = None,
+        source: Source = "dashboard",
+    ) -> ActionResult:
+        """Crée une issue dans « Idées » ou « À faire » : domaine, échéance et critère de fin facultatifs."""
         self._require_write()
         try:
-            idea = parse_idea(text, [d.name for d in self.config.domains], domain)
+            parsed = parse_idea(text, [d.name for d in self.config.domains], domain)
+            criterion = clean_done_when(done_when)
         except PlanningError as exc:
             raise ActionError("invalid", exc.detail) from exc
-        wanted = [self.config.columns.idea, *([idea.domain] if idea.domain else [])]
+        column_label = self.config.columns.todo if column == "todo" else self.config.columns.idea
+        wanted = [column_label, *([parsed.domain] if parsed.domain else [])]
         self._require_labels(wanted)
 
         names = label_names_by_key(self.sync.raw.labels)
         labels = [names.get(normalize_label(name), name) for name in wanted]
+        description = (
+            idea_description(actor, source)
+            if column == "idea" and criterion is None
+            else task_description(actor, source, column=column, done_when=criterion)
+        )
+        fields: dict[str, Any] = {
+            "title": parsed.title,
+            "labels": ",".join(labels),
+            "description": description,
+        }
+        if deadline:
+            fields["milestone_id"] = self._milestone_id(deadline)
+
+        what = "l'idée" if column == "idea" else "la tâche"
         async with self._lock:
-            created = await self._gitlab(
-                self.sync.client.create_issue(
-                    {
-                        "title": idea.title,
-                        "labels": ",".join(labels),
-                        "description": idea_description(actor, source),
-                    }
-                ),
-                "Création de l'idée",
-            )
+            created = await self._gitlab(self.sync.client.create_issue(fields), f"Création de {what}")
             iid = int(created["iid"])
-            log.info("Écriture GitLab : %s crée l'idée #%s (%s)", actor, iid, source)
+            log.info("Écriture GitLab : %s crée %s #%s (%s)", actor, what, iid, source)
             return await self._result(iid, created)
+
+    async def edit(
+        self,
+        iid: int,
+        *,
+        actor: str,
+        domain: str | Keep | None = KEEP,
+        deadline: str | Keep | None = KEEP,
+    ) -> ActionResult:
+        """Change le domaine et l'échéance d'une issue. `KEEP` : ne pas toucher ; None : retirer."""
+        self._require_write()
+        new_milestone: int | Keep | None = KEEP
+        if not isinstance(deadline, Keep):
+            new_milestone = self._milestone_id(deadline) if deadline else None
+
+        async with self._lock:
+            raw_issue, labels, _, _ = await self._read_issue(iid)
+            milestone = raw_issue.get("milestone") or {}
+            try:
+                payload = plan_edit(
+                    labels=labels,
+                    milestone_id=int(milestone["id"]) if milestone.get("id") is not None else None,
+                    domains=[d.name for d in self.config.domains],
+                    label_names=label_names_by_key(self.sync.raw.labels),
+                    domain=domain,
+                    new_milestone_id=new_milestone,
+                )
+            except PlanningError as exc:
+                raise ActionError("invalid", exc.detail) from exc
+            if "add_labels" in payload:
+                self._require_labels([payload["add_labels"]])
+            if not payload:
+                return await self._result(iid, raw_issue)
+
+            updated = await self._gitlab(self.sync.client.update_issue(iid, payload), f"#{iid}")
+            log.info("Écriture GitLab : %s modifie #%s (%s)", actor, iid, ", ".join(sorted(payload)))
+            return await self._result(iid, updated if isinstance(updated, dict) else None)
 
     async def setup(self, *, labels: bool, milestones: bool, actor: str) -> SetupResult:
         """Crée dans GitLab les labels et les jalons qui manquent."""

@@ -12,12 +12,15 @@ from app.actions import ActionError, Actions
 from app.core.models import ActionError as ActionErrorBody
 from app.core.models import (
     ActionResult,
+    EditRequest,
     IdeaRequest,
     LeaveRequest,
     MoveRequest,
     SetupRequest,
     SetupResult,
+    TaskRequest,
 )
+from app.core.planning import KEEP
 from app.web.auth import current_user
 
 router = APIRouter(prefix="/api")
@@ -48,6 +51,30 @@ async def move(iid: int, body: MoveRequest, request: Request, user: User) -> Act
 @router.post("/ideas")
 async def create_idea(body: IdeaRequest, request: Request, user: User) -> ActionResult:
     return await _actions(request).create_idea(body.text, actor=str(user["username"]), domain=body.domain)
+
+
+@router.post("/tasks")
+async def create_task(body: TaskRequest, request: Request, user: User) -> ActionResult:
+    return await _actions(request).create_task(
+        body.text,
+        actor=str(user["username"]),
+        domain=body.domain,
+        column=body.column,
+        deadline=body.deadline,
+        done_when=body.done_when,
+    )
+
+
+@router.post("/issues/{iid}/edit")
+async def edit(iid: int, body: EditRequest, request: Request, user: User) -> ActionResult:
+    # Un champ absent du corps n'est pas modifié ; un champ à null est retiré.
+    sent = body.model_fields_set
+    return await _actions(request).edit(
+        iid,
+        actor=str(user["username"]),
+        domain=body.domain if "domain" in sent else KEEP,
+        deadline=body.deadline if "deadline" in sent else KEEP,
+    )
 
 
 @router.post("/setup")

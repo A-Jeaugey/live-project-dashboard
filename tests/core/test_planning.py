@@ -8,20 +8,25 @@ import pytest
 
 from app.core.columns import ColumnLabels
 from app.core.planning import (
+    KEEP,
+    MAX_DONE_WHEN,
     MAX_TITLE,
     READ_ONLY_SCOPE,
     MovePlan,
     PlanningError,
     assess_token,
+    clean_done_when,
     current_column,
     idea_description,
     label_names_by_key,
     missing_labels,
     move_payload,
     parse_idea,
+    plan_edit,
     plan_leave,
     plan_move,
     plan_setup,
+    task_description,
 )
 from tests import factories
 
@@ -327,3 +332,102 @@ def test_token_revoque_ou_expire():
 def test_token_illisible():
     ok, reason = assess_token(None)
     assert not ok and reason and "vérifier" in reason
+
+
+# --- tâche complète : critère de fin, description -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        (None, None),
+        ("   ", None),
+        ("  on ne traverse   plus les murs ", "on ne traverse plus les murs"),
+        ("Fini quand : la lampe s'allume", "la lampe s'allume"),
+        ("**Fini quand :** la lampe s'allume", "la lampe s'allume"),
+        ("fini quand", None),
+    ],
+)
+def test_critere_de_fin_nettoye(typed, expected):
+    assert clean_done_when(typed) == expected
+
+
+def test_critere_de_fin_trop_long():
+    with pytest.raises(PlanningError) as error:
+        clean_done_when("x" * (MAX_DONE_WHEN + 1))
+    assert error.value.code == "invalid"
+
+
+def test_description_d_une_tache():
+    assert (
+        task_description("theo.wu", "dashboard", column="todo", done_when="on ne traverse plus les murs")
+        == "**Fini quand :** on ne traverse plus les murs\n\nCréée par @theo.wu depuis le tableau de bord."
+    )
+    assert task_description("theo.wu", "discord", column="todo") == "Créée par @theo.wu depuis Discord."
+    # Une idée garde sa formule, même avec un critère de fin.
+    assert (
+        task_description("theo.wu", "dashboard", column="idea", done_when="un essai est fait")
+        == "**Fini quand :** un essai est fait\n\nProposée par @theo.wu depuis le tableau de bord."
+    )
+
+
+# --- domaine et échéance d'une issue existante ----------------------------------------------------
+
+EDIT_DOMAINS = ["gameplay", "son"]
+GITLAB_NAMES = {"gameplay": "gameplay", "son": "Son"}
+
+
+def edit(labels, milestone_id=None, **changes):
+    return plan_edit(
+        labels=labels, milestone_id=milestone_id, domains=EDIT_DOMAINS, label_names=GITLAB_NAMES, **changes
+    )
+
+
+def test_modifier_sans_rien_demander_ne_change_rien():
+    assert edit(["À faire", "gameplay"], 7) == {}
+
+
+def test_poser_un_domaine():
+    # Le nom envoyé est celui de GitLab (« Son »), pas celui de la configuration (« son »).
+    assert edit(["À faire"], domain="son") == {"add_labels": "Son"}
+    assert edit(["À faire"], domain="#Son") == {"add_labels": "Son"}
+
+
+def test_changer_de_domaine_remplace_l_ancien():
+    assert edit(["À faire", "gameplay"], domain="son") == {"add_labels": "Son", "remove_labels": "gameplay"}
+
+
+def test_plusieurs_domaines_n_en_laissent_qu_un():
+    assert edit(["gameplay", "Son", "En cours"], domain="son") == {"remove_labels": "gameplay"}
+
+
+def test_retirer_le_domaine_garde_la_colonne_et_les_autres_labels():
+    assert edit(["À faire", "gameplay", "urgent"], domain=None) == {"remove_labels": "gameplay"}
+    assert edit(["À faire", "urgent"], domain=None) == {}
+
+
+def test_domaine_deja_pose():
+    assert edit(["À faire", "Son"], domain="son") == {}
+
+
+def test_domaine_inconnu():
+    with pytest.raises(PlanningError) as error:
+        edit(["À faire"], domain="cuisine")
+    assert (error.value.code, error.value.detail) == ("invalid", "Domaine inconnu : « cuisine ».")
+
+
+def test_poser_changer_et_retirer_l_echeance():
+    assert edit(["À faire"], None, new_milestone_id=7) == {"milestone_id": 7}
+    assert edit(["À faire"], 7, new_milestone_id=9) == {"milestone_id": 9}
+    assert edit(["À faire"], 7, new_milestone_id=7) == {}
+    # GitLab retire le jalon quand on lui envoie 0.
+    assert edit(["À faire"], 7, new_milestone_id=None) == {"milestone_id": 0}
+    assert edit(["À faire"], None, new_milestone_id=None) == {}
+
+
+def test_domaine_et_echeance_en_une_seule_ecriture():
+    assert edit(["Idée"], None, domain="gameplay", new_milestone_id=7) == {
+        "add_labels": "gameplay",
+        "milestone_id": 7,
+    }
+    assert edit(["Idée"], 7, domain=KEEP, new_milestone_id=KEEP) == {}

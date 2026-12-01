@@ -342,6 +342,12 @@ export function Guide() {
                         , ou en glissant la fiche d'une colonne à l'autre dans le Tableau.
                       </>,
                     ],
+                    [
+                      "Déjà décidée ?",
+                      <>
+                        Touche <kbd>T</kbd> : la tâche se crée directement dans « {COLUMN_NAMES.todo} », avec son échéance.
+                      </>,
+                    ],
                   ]}
                 />
               </Step>
@@ -458,7 +464,8 @@ export function Guide() {
                 Touche <kbd>I</kbd> ici, ou <code>/idee</code> dans Discord.
               </Where>
               <Where what="Quelque chose à produire, ou un bug à corriger" where="Une tâche">
-                On la note comme une idée, puis on la passe dans « {COLUMN_NAMES.todo} » avec son domaine.
+                Touche <kbd>T</kbd> : elle arrive dans « {COLUMN_NAMES.todo} » avec son domaine, son échéance et son
+                « fini quand ».
               </Where>
               <Where what="Une remarque sur une tâche précise" where="Un commentaire sur la tâche">
                 Bouton « Répondre dans GitLab », en bas du détail de la tâche.
@@ -514,6 +521,7 @@ export function Guide() {
                   {(
                     [
                       ["I", "Noter une idée, depuis n'importe quel écran"],
+                      ["T", "Créer une tâche, avec son échéance"],
                       [`${MOD_KEY} K`, "Chercher une tâche, un écran, une action"],
                       ["P", "Prendre la tâche dont le détail est ouvert"],
                       ["M", "Dans le Tableau : ne voir que tes tâches"],
@@ -534,6 +542,7 @@ export function Guide() {
                 <ul className="m-0 mt-3 list-none space-y-2.5 p-0 text-[13.5px] text-muted">
                   <li>Une action s'affiche tout de suite, puis GitLab confirme. S'il refuse, elle revient en arrière avec un message.</li>
                   <li>Glisser une fiche change sa colonne. Au doigt ou au clavier, ça se fait depuis le détail de la tâche.</li>
+                  <li>Le domaine et l'échéance d'une tâche se changent dans son détail, sans passer par GitLab.</li>
                   <li>Les filtres du Tableau sont dans l'adresse : un lien filtré se partage tel quel.</li>
                   <li>Sur téléphone, le tableau de bord s'installe : menu du navigateur, « Ajouter à l'écran d'accueil ».</li>
                   {!snap.capabilities.write && (

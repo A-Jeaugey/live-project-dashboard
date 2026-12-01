@@ -128,12 +128,14 @@ Tel que construit (phase 2) :
 - **Ce qu'il faut écrire est calculé par des fonctions pures** (`app/core/planning.py`) : `plan_move` applique
   les règles de `docs/UX.md` §7.2 et rend au plus une modification d'issue ; `plan_leave` retire une personne
   sans toucher aux autres ; `parse_idea` sépare le titre du
-  « #domaine » final ; `plan_setup` liste les labels et jalons manquants.
+  « #domaine » final ; `clean_done_when` et `task_description` préparent le critère de fin et la description
+  d'une tâche créée directement ; `plan_edit` calcule le changement de domaine et d'échéance d'une issue ;
+  `plan_setup` liste les labels et jalons manquants.
 - **`app/actions/`** relit l'issue dans GitLab avant de décider (jamais l'instantané, qui peut avoir quelques
   secondes de retard), envoie l'écriture, puis demande au synchroniseur de relire l'issue. Les écritures passent
   une par une : deux « Je prends » simultanés ne s'écrasent pas, le second s'ajoute au premier.
 - **Routes** (`app/web/actions.py`) : `POST /api/issues/{iid}/take`, `/api/issues/{iid}/leave`,
-  `/api/issues/{iid}/move`, `/api/ideas`, `/api/setup`. Session exigée, origine vérifiée. Erreurs au format `{detail, code}` ; codes et statuts dans
+  `/api/issues/{iid}/move`, `/api/issues/{iid}/edit`, `/api/ideas`, `/api/tasks`, `/api/setup`. Session exigée, origine vérifiée. Erreurs au format `{detail, code}` ; codes et statuts dans
   `frontend/src/lib/types.ts`.
 - **Droits du token** : lus au démarrage et à chaque relecture complète (`GET /personal_access_tokens/self`).
   Sans la portée `api`, ou après un refus 403 de GitLab, `capabilities.write` passe à faux dans l'instantané :

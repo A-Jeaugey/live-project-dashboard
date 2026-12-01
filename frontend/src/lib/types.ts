@@ -21,6 +21,9 @@
  *   POST /api/issues/{iid}/leave body LeaveRequest -> ActionResult   (retirer quelqu'un, par défaut soi-même)
  *   POST /api/issues/{iid}/move  body MoveRequest  -> ActionResult   (changer de colonne, éventuellement assigner)
  *   POST /api/ideas              body IdeaRequest  -> ActionResult   (créer une issue « Idée »)
+ *   POST /api/tasks              body TaskRequest  -> ActionResult   (créer une tâche complète : colonne, domaine,
+ *                                                                     échéance, critère de fin)
+ *   POST /api/issues/{iid}/edit  body EditRequest  -> ActionResult   (changer le domaine ou l'échéance)
  *   POST /api/setup              body SetupRequest -> SetupResult    (créer les labels et jalons manquants)
  *
  * Transparence IA (phase 3). Lu dans le dépôt du jeu, gardé en mémoire, relu à chaque relecture complète et à
@@ -414,6 +417,30 @@ export interface IdeaRequest {
   text: string;
   /** Domaine explicite ; prioritaire sur un « #domaine » final. */
   domain?: string | null;
+}
+
+/** Une tâche créée directement, sans passer par la colonne des idées. */
+export interface TaskRequest {
+  /** Titre. Un « #domaine » final, s'il correspond à un domaine connu, devient le label de domaine. */
+  text: string;
+  /** Domaine explicite ; prioritaire sur un « #domaine » final. */
+  domain?: string | null;
+  /** Colonne de départ ; « todo » par défaut. */
+  column?: "idea" | "todo";
+  /** Clé d'une échéance du calendrier (`Deadline.key`) : l'issue reçoit le jalon GitLab de cette échéance. */
+  deadline?: string | null;
+  /** Critère de fin, en une phrase : il est écrit en tête de la description, après « Fini quand : ». */
+  done_when?: string | null;
+}
+
+/**
+ * Domaine et échéance d'une issue existante. Un champ absent n'est pas modifié ; un champ à null est retiré.
+ * Le domaine choisi remplace tous les labels de domaine que porte l'issue.
+ */
+export interface EditRequest {
+  domain?: string | null;
+  /** Clé d'une échéance du calendrier (`Deadline.key`). */
+  deadline?: string | null;
 }
 
 export interface SetupRequest {

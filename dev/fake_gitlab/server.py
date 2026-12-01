@@ -357,6 +357,15 @@ def new_issue(title: str, labels: list[str], author: str, description: str = "")
     return state.issues[iid]
 
 
+def milestone_by_id(milestone_id: Any) -> dict[str, Any] | None:
+    """Le jalon désigné par son identifiant global. Comme GitLab : 0 ou vide veut dire « aucun »."""
+    try:
+        wanted = int(milestone_id or 0)
+    except (TypeError, ValueError):
+        return None
+    return next((m for m in state.milestones if wanted and m["id"] == wanted), None)
+
+
 def notify(background: BackgroundTasks, iid: int, action: str) -> None:
     if WEBHOOK_ON_WRITE:
         background.add_task(_issue_webhook, iid, action)
@@ -386,6 +395,9 @@ async def update_issue(iid: int, request: Request, background: BackgroundTasks) 
         if key in body:
             current[key] = str(body[key])
 
+    if "milestone_id" in body:
+        current["milestone"] = milestone_by_id(body["milestone_id"])
+
     action = "update"
     if body.get("state_event") == "close" and current["state"] != "closed":
         current["state"], current["closed_at"], action = "closed", now_iso(), "close"
@@ -410,6 +422,7 @@ async def create_issue(request: Request, background: BackgroundTasks) -> JSONRes
     labels = name_list(body.get("labels"))
     ensure_labels(labels)
     created = new_issue(title, labels, BOT_USERNAME, str(body.get("description") or ""))
+    created["milestone"] = milestone_by_id(body.get("milestone_id"))
     if body.get("assignee_ids"):
         people = project_users(body["assignee_ids"])
         created["assignees"], created["assignee"] = people, (people[0] if people else None)

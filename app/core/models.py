@@ -414,6 +414,21 @@ class IdeaRequest(BaseModel):
     domain: str | None = None
 
 
+class TaskRequest(BaseModel):
+    text: str
+    domain: str | None = None
+    column: Literal["idea", "todo"] = "todo"
+    deadline: str | None = None
+    done_when: str | None = None
+
+
+class EditRequest(BaseModel):
+    """Un champ absent n'est pas modifié ; un champ à null est retiré (voir `model_fields_set`)."""
+
+    domain: str | None = None
+    deadline: str | None = None
+
+
 class SetupRequest(BaseModel):
     labels: bool
     milestones: bool

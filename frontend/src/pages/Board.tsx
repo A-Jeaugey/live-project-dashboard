@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Agent, Domain, PageHead, Pill } from "../components/bits";
 import { ColumnGlyph, IssueCard } from "../components/cards";
-import { useIdeaComposer } from "../components/IdeaComposer";
+import { useIdeaComposer, useTaskComposer } from "../components/IdeaComposer";
 import { MOD_KEY } from "../components/Palette";
 import { useActions } from "../lib/actions";
 import { plural } from "../lib/format";
@@ -39,6 +39,7 @@ export function Board() {
   const [params, setParams] = useSearchParams();
   const actions = useActions();
   const compose = useIdeaComposer();
+  const composeTask = useTaskComposer();
   const [dragging, setDragging] = useState<number | null>(null);
   // Le glisser-déposer ne démarre qu'après quelques pixels : un simple clic ouvre toujours la fiche.
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }));
@@ -193,7 +194,12 @@ export function Board() {
                   {key === "done" && ` · ${snap.settings.done_window_days} j`}
                 </span>
                 {key === "idea" && (
-                  <button type="button" className="chip h-7 px-2.5" onClick={compose} title="Noter une idée (touche I)">
+                  <button type="button" className="chip h-7 px-2.5" onClick={compose} title="Noter une idée (touche I)" aria-label="Noter une idée">
+                    ＋
+                  </button>
+                )}
+                {key === "todo" && actions.canWrite && (
+                  <button type="button" className="chip h-7 px-2.5" onClick={composeTask} title="Créer une tâche (touche T)" aria-label="Créer une tâche">
                     ＋
                   </button>
                 )}
@@ -233,7 +239,7 @@ export function Board() {
       </DndContext>
       {actions.canWrite && (
         <p className="hidden text-[12.5px] text-faint md:block">
-          Glisse une fiche d'une colonne à l'autre pour la déplacer dans GitLab. <kbd>I</kbd> note une idée, <kbd>M</kbd> filtre
+          Glisse une fiche d'une colonne à l'autre pour la déplacer dans GitLab. <kbd>I</kbd> note une idée, <kbd>T</kbd> crée une tâche, <kbd>M</kbd> filtre
           tes tâches, <kbd>P</kbd> prend la fiche sélectionnée, <kbd>{MOD_KEY} K</kbd> cherche partout.
         </p>
       )}

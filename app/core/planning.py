@@ -10,6 +10,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -19,6 +20,7 @@ from app.core.columns import ColumnLabels, classify, normalize_label
 from app.core.models import ColumnKey
 
 MAX_TITLE = 255
+MAX_DONE_WHEN = 300
 
 # Couleurs des labels de colonne créés par la mise en place (les domaines ont la leur dans la config).
 COLUMN_LABEL_COLORS: dict[ColumnKey, str] = {"idea": "#A6A7AE", "todo": "#5D6170", "doing": "#7C9BFF"}
@@ -216,7 +218,7 @@ def parse_idea(text: str, domains: Iterable[str], explicit_domain: str | None = 
         domain = known[normalized]
 
     if not title:
-        raise PlanningError("invalid", "Le titre de l'idée est vide.")
+        raise PlanningError("invalid", "Le titre est vide.")
     if len(title) > MAX_TITLE:
         raise PlanningError("invalid", f"Le titre dépasse {MAX_TITLE} caractères.")
     return IdeaPlan(title=title, domain=domain)
@@ -225,6 +227,87 @@ def parse_idea(text: str, domains: Iterable[str], explicit_domain: str | None = 
 def idea_description(actor: str, source: Literal["dashboard", "discord"]) -> str:
     where = "depuis Discord" if source == "discord" else "depuis le tableau de bord"
     return f"Proposée par @{actor} {where}."
+
+
+# --- Création d'une tâche complète --------------------------------------------------------------------
+
+_DONE_WHEN_PREFIX = re.compile(r"^\**\s*fini quand\s*:?\s*\**\s*:?\s*", re.IGNORECASE)
+
+
+def clean_done_when(text: str | None) -> str | None:
+    """Le critère de fin, sur une ligne ; None s'il est vide. Un « Fini quand : » tapé en tête est retiré."""
+    if text is None:
+        return None
+    cleaned = _DONE_WHEN_PREFIX.sub("", " ".join(text.split()))
+    if not cleaned:
+        return None
+    if len(cleaned) > MAX_DONE_WHEN:
+        raise PlanningError("invalid", f"« Fini quand » dépasse {MAX_DONE_WHEN} caractères.")
+    return cleaned
+
+
+def task_description(
+    actor: str,
+    source: Literal["dashboard", "discord"],
+    *,
+    column: Literal["idea", "todo"],
+    done_when: str | None = None,
+) -> str:
+    """Description d'une issue créée par l'outil : le critère de fin, puis qui l'a créée et d'où."""
+    signature = idea_description(actor, source)
+    if column == "todo":
+        signature = signature.replace("Proposée par", "Créée par", 1)
+    return f"**Fini quand :** {done_when}\n\n{signature}" if done_when else signature
+
+
+# --- Domaine et échéance d'une issue existante --------------------------------------------------------
+
+
+class Keep(Enum):
+    """« Ne pas toucher » : à distinguer de None, qui veut dire « retirer »."""
+
+    KEEP = "keep"
+
+
+KEEP = Keep.KEEP
+
+
+def plan_edit(
+    *,
+    labels: Sequence[str],
+    milestone_id: int | None,
+    domains: Iterable[str],
+    label_names: Mapping[str, str],
+    domain: str | Keep | None = KEEP,
+    new_milestone_id: int | Keep | None = KEEP,
+) -> dict[str, Any]:
+    """Charge utile qui change le domaine et l'échéance d'une issue ; vide si rien ne change.
+
+    Le domaine choisi remplace tous les labels de domaine que porte l'issue ; None les retire. Les labels de
+    colonne et les autres labels ne bougent pas. Pour l'échéance, None retire le jalon.
+    """
+    payload: dict[str, Any] = {}
+
+    if domain is not KEEP:
+        known = {normalize_label(d): d for d in domains}
+        wanted: str | None = None
+        if domain is not None:
+            normalized = normalize_label(domain.lstrip("#"))
+            if normalized not in known:
+                raise PlanningError("invalid", f"Domaine inconnu : « {domain} ».")
+            wanted = normalized
+        carried = [label for label in labels if normalize_label(label) in known]
+        remove = [label for label in carried if normalize_label(label) != wanted]
+        if wanted is not None and not any(normalize_label(label) == wanted for label in carried):
+            payload["add_labels"] = label_names.get(wanted, known[wanted])
+        if remove:
+            payload["remove_labels"] = ",".join(remove)
+
+    if new_milestone_id is not KEEP and new_milestone_id != milestone_id:
+        # GitLab retire le jalon quand on lui envoie 0.
+        payload["milestone_id"] = new_milestone_id if new_milestone_id is not None else 0
+
+    return payload
 
 
 # --- Mise en place --------------------------------------------------------------------------------

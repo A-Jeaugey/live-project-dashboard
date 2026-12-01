@@ -4,7 +4,7 @@ import { useActions } from "../lib/actions";
 import { useIssueDetail } from "../lib/api";
 import { ago, countdown, duration, list, slug } from "../lib/format";
 import { useModel } from "../lib/model";
-import type { ColumnKey } from "../lib/types";
+import type { ColumnKey, Issue } from "../lib/types";
 import { COLUMN_NAMES, FLAG_TEXT } from "../lib/voice";
 import { Agent, Bar, Domain, OutLink, Pill } from "./bits";
 import { ColumnGlyph } from "./cards";
@@ -142,6 +142,88 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+/** Valeur de la liste « Échéance » pour un jalon de GitLab qui ne correspond à aucune échéance du calendrier. */
+const OTHER_MILESTONE = "__autre__";
+
+/** Domaine et échéance d'une tâche : deux listes qui écrivent dans GitLab dès qu'on choisit. */
+function IssueMeta({ issue }: { issue: Issue }) {
+  const m = useModel();
+  const actions = useActions();
+  const deadline = m.deadline(issue.milestone?.deadline_key);
+  const busy = actions.busy.has(issue.iid);
+
+  if (!actions.canWrite) {
+    return (
+      <>
+        <Field label="Domaine">
+          {issue.domains.length > 0 ? issue.domains.map((d) => <Domain key={d} name={d} />) : <span className="text-muted">Aucun</span>}
+        </Field>
+        <Field label="Échéance">
+          {deadline ? (
+            <>
+              {deadline.title}
+              <span className="mono text-faint">{countdown(deadline)}</span>
+            </>
+          ) : issue.milestone ? (
+            issue.milestone.title
+          ) : (
+            <span className="text-muted">Aucune</span>
+          )}
+        </Field>
+      </>
+    );
+  }
+
+  // Seules les échéances dont le jalon existe dans GitLab peuvent être choisies.
+  const choices = m.snap.deadlines.filter((d) => d.milestone !== null);
+  const current = issue.milestone ? (issue.milestone.deadline_key ?? OTHER_MILESTONE) : "";
+
+  return (
+    <>
+      <Field label="Domaine">
+        {issue.domains[0] && <i className="dot" aria-hidden="true" style={{ background: m.domainColor(issue.domains[0]) }} />}
+        <select
+          className="select bg-tile3 text-fg"
+          aria-label="Domaine"
+          value={issue.domains[0] ?? ""}
+          disabled={busy}
+          onChange={(event) => void actions.edit(issue.iid, { domain: event.target.value || null })}
+        >
+          <option value="">Aucun</option>
+          {m.snap.domains.map((d) => (
+            <option key={d.name} value={d.name}>
+              {d.name}
+            </option>
+          ))}
+        </select>
+        {issue.domains.length > 1 && <span className="text-[12.5px] text-faint">et {issue.domains.slice(1).join(", ")}</span>}
+      </Field>
+      <Field label="Échéance">
+        <select
+          className="select max-w-full bg-tile3 text-fg"
+          aria-label="Échéance"
+          value={current}
+          disabled={busy}
+          onChange={(event) => void actions.edit(issue.iid, { deadline: event.target.value || null })}
+        >
+          <option value="">Aucune</option>
+          {current === OTHER_MILESTONE && (
+            <option value={OTHER_MILESTONE} disabled>
+              {issue.milestone?.title}
+            </option>
+          )}
+          {choices.map((d) => (
+            <option key={d.key} value={d.key}>
+              {d.title}
+            </option>
+          ))}
+        </select>
+        {deadline && <span className="mono text-faint">{countdown(deadline)}</span>}
+      </Field>
+    </>
+  );
+}
+
 /** Détail d'une tâche, ouvert par le paramètre d'URL `t` depuis n'importe quel écran. */
 export function IssueSheet() {
   const [params, setParams] = useSearchParams();
@@ -179,7 +261,6 @@ export function IssueSheet() {
   if (iid === null) return null;
 
   const issue = detail.data ?? m.issue(iid);
-  const deadline = issue ? m.deadline(issue.milestone?.deadline_key) : undefined;
   const mrs = issue ? issue.merge_requests.flatMap((id) => m.mr(id) ?? []) : [];
 
   return (
@@ -240,21 +321,7 @@ export function IssueSheet() {
                   <span className="text-muted">Personne pour l'instant</span>
                 )}
               </Field>
-              <Field label="Domaine">
-                {issue.domains.length > 0 ? issue.domains.map((d) => <Domain key={d} name={d} />) : <span className="text-muted">Aucun</span>}
-              </Field>
-              <Field label="Échéance">
-                {deadline ? (
-                  <>
-                    {deadline.title}
-                    <span className="mono text-faint">{countdown(deadline)}</span>
-                  </>
-                ) : issue.milestone ? (
-                  issue.milestone.title
-                ) : (
-                  <span className="text-muted">Aucune</span>
-                )}
-              </Field>
+              <IssueMeta issue={issue} />
               {issue.tasks && issue.tasks.total > 0 && (
                 <Field label="Cases">
                   <span className="w-36">

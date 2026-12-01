@@ -7,6 +7,7 @@ import type {
   ActionErrorCode,
   ActionResult,
   ColumnKey,
+  EditRequest,
   IdeaRequest,
   Issue,
   LeaveRequest,
@@ -14,6 +15,7 @@ import type {
   SetupRequest,
   SetupResult,
   Snapshot,
+  TaskRequest,
 } from "./types";
 import { useConfirm, useNotify } from "./ui";
 import { COLUMN_NAMES } from "./voice";
@@ -84,8 +86,8 @@ function applyResult(qc: QueryClient, result: ActionResult) {
 }
 
 /**
- * Les actions de la phase 2. Chacune s'affiche tout de suite à l'écran, puis est confirmée ou annulée selon la
- * réponse de GitLab. Une tâche peut être à plusieurs : la prendre quand quelqu'un l'a déjà, c'est la rejoindre.
+ * Les actions du tableau de bord. Chacune s'affiche tout de suite à l'écran, puis est confirmée ou annulée selon
+ * la réponse de GitLab. Une tâche peut être à plusieurs : la prendre quand quelqu'un l'a déjà, c'est la rejoindre.
  */
 export function useActions() {
   const qc = useQueryClient();
@@ -238,6 +240,40 @@ export function useActions() {
     }
   };
 
+  /** Crée une tâche complète, directement dans « À faire » (ou dans « Idées » si `column` le demande). */
+  const createTask = async (request: TaskRequest) => {
+    if (!canWrite) {
+      notify(readOnlyReason, "error");
+      return null;
+    }
+    try {
+      const result = await post<ActionResult>("/api/tasks", request);
+      applyResult(qc, result);
+      notify(`Tâche #${result.issue.iid} créée dans « ${COLUMN_NAMES[result.issue.column]} ».`, "ok");
+      return result;
+    } catch (error) {
+      explain(error);
+      return null;
+    }
+  };
+
+  /** Change le domaine ou l'échéance d'une tâche. Un champ absent n'est pas touché ; null le retire. */
+  const edit = async (iid: number, changes: EditRequest) => {
+    const issue = m.issue(iid);
+    if (!issue) return null;
+    if (!canWrite) {
+      notify(readOnlyReason, "error");
+      return null;
+    }
+    const patch: Partial<Issue> = {};
+    if (changes.domain !== undefined) patch.domains = changes.domain ? [changes.domain] : [];
+    if (changes.deadline !== undefined) {
+      const target = m.deadline(changes.deadline)?.milestone;
+      patch.milestone = target && changes.deadline ? { id: target.id, title: target.title, deadline_key: changes.deadline } : null;
+    }
+    return run(iid, patch, () => post<ActionResult>(`/api/issues/${iid}/edit`, changes));
+  };
+
   const setup = async (request: SetupRequest) => {
     if (!canWrite) {
       notify(readOnlyReason, "error");
@@ -259,5 +295,5 @@ export function useActions() {
     }
   };
 
-  return { canWrite, readOnlyReason, busy, move, take, leave, createIdea, setup };
+  return { canWrite, readOnlyReason, busy, move, take, leave, createIdea, createTask, edit, setup };
 }

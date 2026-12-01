@@ -1,7 +1,7 @@
 # État actuel
 
-Dernière mise à jour : **1er décembre 2026** : les trois phases du cahier des charges sont en ligne ; le mode
-d'emploi (onglet « Guide ») est écrit et reste à déployer.
+Dernière mise à jour : **1er décembre 2026** : les trois phases du cahier des charges et le mode d'emploi sont
+en ligne ; la création directe d'une tâche est écrite et reste à déployer.
 
 ## Où on en est
 
@@ -31,7 +31,21 @@ Ce que la phase 2 ajoute :
 L'écran « Transparence IA » est vérifié de bout en bout contre le faux GitLab. Les automatisations sont testées
 sans Discord : leurs messages réels (récap, rappels, relances) restent à constater.
 
-**Le mode d'emploi (onglet « Guide ») est écrit et poussé le 1er décembre 2026, pas encore déployé.** Demandé par
+**La création directe d'une tâche est écrite et poussée le 1er décembre 2026, pas encore déployée** (décision
+D-025, `docs/UX.md` §3.3 bis). Demandée par Arthur après un constat : une tâche notée depuis le tableau de bord
+n'avait ni échéance ni description, donc ne comptait pas dans l'avancement d'une échéance tant que quelqu'un
+n'allait pas la compléter dans GitLab.
+
+Ce qu'elle ajoute :
+
+- **Créer une tâche** : touche `T`, « ＋ » en tête de « À faire », palette, ou bascule « Idée / Tâche » de la
+  saisie d'idée. Titre, domaine, échéance, « Fini quand… ». La tâche naît dans « À faire » avec son jalon.
+- **Changer le domaine ou l'échéance** d'une tâche existante, depuis son détail.
+- **Contrat** : `POST /api/tasks` (`TaskRequest`) et `POST /api/issues/{iid}/edit` (`EditRequest`). La saisie
+  d'idée (`POST /api/ideas`) et le bot Discord ne changent pas.
+- Le mode d'emploi est mis à jour (touche `T`, « où va quoi ? »).
+
+**Le mode d'emploi (onglet « Guide ») est en ligne depuis le 1er décembre 2026**, déployé par Arthur. Demandé par
 Arthur : une page qui explique, avec des illustrations, comment marche l'ensemble (`docs/UX.md` §4.6 bis,
 décision D-024).
 
@@ -154,6 +168,20 @@ données d'exemple (faux GitLab de développement).
 Non vérifié pour le mode d'emploi : le rendu avec un bot connecté et un compte Discord relié (les deux états
 existent dans le code, seul « bot absent » a été vu) ; la lecture par un vrai membre qui découvre le projet.
 
+### Création directe d'une tâche, sur le poste de développement (1er décembre 2026)
+
+| Vérification | Résultat |
+|---|---|
+| Tests Python (`make test`) | 466 passent (427 avant) : règles pures, actions contre le GitLab simulé, routes |
+| Style (`make lint`) et compilation de l'interface (`npm run build`) | passent |
+| Dans un navigateur, contre le faux GitLab : `T` ouvre le formulaire ; tâche créée avec domaine, échéance et critère de fin ; elle apparaît dans « À faire » avec « Je prends » ; relue par l'API : colonne, domaine, jalon et description corrects | passe |
+| Depuis le détail : changer l'échéance, changer le domaine, retirer l'échéance | passe ; la colonne et les personnes ne bougent pas |
+| `I` ouvre toujours la saisie d'idée, sans échéance ; la bascule passe en mode tâche ; « ＋ » de « À faire » et la palette ouvrent le mode tâche ; tâche minimale avec « #son » | passe |
+| Téléphone (390 px) : le formulaire tient dans l'écran | passe |
+
+Non vérifié : ces deux écritures sur le vrai GitLab. Poser un jalon à la création (`milestone_id`) et le retirer
+(`milestone_id: 0`) reposent sur la documentation de l'API de GitLab, pas sur un essai réel.
+
 ## Ce qui n'a pas pu être vérifié
 
 - **Le bot sur un vrai serveur Discord** : connexion, enregistrement des commandes, annonces dans `#tableau`,
@@ -257,7 +285,12 @@ Détail : `docs/DECISIONS.md`.
 - [x] Créer les salons Discord et activer les notifications natives (30 novembre, `docs/DISCORD_SETUP.md`).
 - [x] `url_web` renseigné dans `config/projet.toml` (1er décembre) : l'aperçu web du jeu est publié à l'adresse
       <https://5-nights-at-epita-ccce07.pages.epita.fr>. Redéployé par Arthur le même jour.
-- [ ] **Déployer le mode d'emploi** : `git pull && docker compose up -d --build`, puis ouvrir l'onglet « Guide ».
+- [x] Déployer le mode d'emploi (1er décembre, par Arthur).
+- [ ] **Déployer la création directe d'une tâche** : `git pull && docker compose up -d --build`, puis `T` sur le
+      Tableau. Au premier essai réel, vérifier dans GitLab que la tâche a bien son jalon.
+- [ ] **Importer les premières tâches du jeu** : une liste de 20 tâches (CdST, validation, première soutenance)
+      a été proposée par l'IA et acceptée par Arthur. Elle n'a pas été écrite dans GitLab par l'IA : Arthur
+      l'importe lui-même (*Issues → Actions → Import CSV*), pour en être l'auteur.
 - [ ] Faire relire le mode d'emploi par les autres membres : c'est à eux qu'il s'adresse. Deux règles y sont
       écrites sans avoir été discutées en groupe : « une tâche, c'est quelque chose à produire, avec une fin
       qu'on peut vérifier », et « une réunion se planifie par un événement Discord, pas par une tâche ».
@@ -277,7 +310,8 @@ Les réponses par défaut de la session de cadrage sont appliquées. Restent à 
 
 ## Prochaine étape
 
-1. **Déployer le mode d'emploi**, puis le faire lire au groupe.
+1. **Déployer la création directe d'une tâche**, importer les premières tâches du jeu, puis faire lire le mode
+   d'emploi au groupe.
 2. Constater en réel ce qui reste de la mise en service des phases 2 et 3 (liste ci-dessus) : état du bot dans
    l'onglet Projet, premier récap, premières relances.
 3. Démonstration au groupe : chaque membre se connecte avec son compte de l'école et relie son compte Discord.

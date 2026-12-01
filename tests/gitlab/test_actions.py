@@ -230,6 +230,130 @@ async def test_idee_dans_un_domaine_sans_label(actions, gitlab):
     assert gitlab.writes == []
 
 
+# --- tâches créées directement -----------------------------------------------------------------
+
+
+async def test_creer_une_tache_complete(actions, gitlab, sync, caplog):
+    with caplog.at_level(logging.INFO, logger="app.actions"):
+        result = await actions.create_task(
+            "Collisions avec les murs #son",
+            actor=ME,
+            deadline="cdst",
+            done_when="Fini quand : on ne traverse plus les murs",
+        )
+    assert gitlab.writes == [
+        (
+            "POST",
+            "/issues",
+            {
+                "title": "Collisions avec les murs",
+                "labels": "À faire,son",
+                "description": "**Fini quand :** on ne traverse plus les murs\n\n"
+                "Créée par @arthur.jeaugey depuis le tableau de bord.",
+                "milestone_id": 7,
+            },
+        )
+    ]
+    assert (result.issue.column, result.issue.domains, result.issue.assignees) == ("todo", ["son"], [])
+    assert result.issue.milestone is not None
+    assert (result.issue.milestone.title, result.issue.milestone.deadline_key) == ("Remise du CdST", "cdst")
+    assert issue_in_snapshot(sync, result.issue.iid).milestone is not None
+    assert "arthur.jeaugey crée la tâche #21" in caplog.text
+
+
+async def test_creer_une_tache_sans_rien_de_plus(actions, gitlab):
+    result = await actions.create_task("Menu principal", actor="theo.wu")
+    assert gitlab.writes[0][2] == {
+        "title": "Menu principal",
+        "labels": "À faire",
+        "description": "Créée par @theo.wu depuis le tableau de bord.",
+    }
+    assert result.issue.milestone is None
+
+
+async def test_creer_une_idee_avec_son_echeance(actions, gitlab):
+    result = await actions.create_task("Un boss final", actor=ME, column="idea", deadline="cdst")
+    body = gitlab.writes[0][2]
+    assert (body["labels"], body["milestone_id"]) == ("Idée", 7)
+    assert body["description"] == "Proposée par @arthur.jeaugey depuis le tableau de bord."
+    assert result.issue.column == "idea"
+
+
+async def test_tache_avec_une_echeance_inconnue(actions, gitlab):
+    with pytest.raises(ActionError) as error:
+        await actions.create_task("Menu", actor=ME, deadline="noel")
+    assert (error.value.code, error.value.detail) == ("invalid", "Échéance inconnue : « noel ».")
+    assert gitlab.writes == []
+
+
+async def test_tache_pour_une_echeance_sans_jalon(actions, gitlab):
+    # « Première soutenance » est au calendrier, mais son jalon n'existe pas encore dans GitLab.
+    with pytest.raises(ActionError) as error:
+        await actions.create_task("Menu", actor=ME, deadline="soutenance-1")
+    assert error.value.code == "setup_needed"
+    assert "Première soutenance" in error.value.detail
+    assert gitlab.writes == []
+
+
+async def test_tache_avec_un_critere_de_fin_trop_long(actions, gitlab):
+    with pytest.raises(ActionError) as error:
+        await actions.create_task("Menu", actor=ME, done_when="x" * 301)
+    assert error.value.code == "invalid"
+    assert gitlab.writes == []
+
+
+# --- domaine et échéance d'une tâche existante -------------------------------------------------
+
+
+async def test_poser_l_echeance_d_une_tache(actions, gitlab, sync, caplog):
+    with caplog.at_level(logging.INFO, logger="app.actions"):
+        result = await actions.edit(14, actor=ME, deadline="cdst")
+    assert gitlab.writes == [("PUT", "/issues/14", {"milestone_id": 7})]
+    assert result.issue.milestone is not None and result.issue.milestone.deadline_key == "cdst"
+    # La colonne et les personnes ne bougent pas.
+    assert (result.issue.column, result.issue.assignees) == ("doing", ["theo.wu"])
+    assert issue_in_snapshot(sync, 14).milestone is not None
+    assert "arthur.jeaugey modifie #14 (milestone_id)" in caplog.text
+
+
+async def test_retirer_l_echeance_d_une_tache(actions, gitlab):
+    await actions.edit(14, actor=ME, deadline="cdst")
+    gitlab.writes.clear()
+    result = await actions.edit(14, actor=ME, deadline=None)
+    assert gitlab.writes == [("PUT", "/issues/14", {"milestone_id": 0})]
+    assert result.issue.milestone is None
+
+
+async def test_changer_le_domaine_d_une_tache(actions, gitlab):
+    gitlab.labels.append(factories.label("gameplay"))
+    await actions.sync.full_refresh()
+    result = await actions.edit(12, actor=ME, domain="gameplay")
+    assert gitlab.writes == [("PUT", "/issues/12", {"add_labels": "gameplay", "remove_labels": "son"})]
+    assert (result.issue.domains, result.issue.column) == (["gameplay"], "todo")
+
+
+async def test_modifier_sans_changement_n_ecrit_rien(actions, gitlab):
+    result = await actions.edit(12, actor=ME, domain="son", deadline=None)
+    assert gitlab.writes == []
+    assert result.issue.domains == ["son"]
+    assert (await actions.edit(12, actor=ME)).issue.iid == 12
+    assert gitlab.writes == []
+
+
+async def test_domaine_dont_le_label_manque(actions, gitlab):
+    with pytest.raises(ActionError) as error:
+        await actions.edit(12, actor=ME, domain="gameplay")
+    assert error.value.code == "setup_needed"
+    assert gitlab.writes == []
+
+
+async def test_modifier_une_tache_inconnue(actions, gitlab):
+    with pytest.raises(ActionError) as error:
+        await actions.edit(999, actor=ME, deadline="cdst")
+    assert error.value.code == "not_found"
+    assert gitlab.writes == []
+
+
 # --- mise en place ------------------------------------------------------------------------------
 
 

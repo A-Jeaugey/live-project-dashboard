@@ -6,7 +6,7 @@ import type { Issue } from "../lib/types";
 import { useNotify } from "../lib/ui";
 import { COLUMN_NAMES } from "../lib/voice";
 import { Agent, useOpenIssue } from "./bits";
-import { useIdeaComposer } from "./IdeaComposer";
+import { useIdeaComposer, useTaskComposer } from "./IdeaComposer";
 
 const PaletteContext = createContext<() => void>(() => {});
 
@@ -77,6 +77,7 @@ function Dialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const openIssue = useOpenIssue();
   const compose = useIdeaComposer();
+  const composeTask = useTaskComposer();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -90,6 +91,7 @@ function Dialog({ onClose }: { onClose: () => void }) {
 
     const commands: [string, string, () => void][] = [
       ["idee", "Noter une idée", compose],
+      ["tache", "Créer une tâche", composeTask],
       ["mes", "Voir mes tâches", go(`/tableau?qui=${encodeURIComponent(m.me.username)}`)],
     ];
     for (const [key, label, run] of commands) if (matches(label)) out.push({ key, group: "Actions", label, run });
