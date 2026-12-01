@@ -136,6 +136,7 @@ class Playable(BaseModel):
     committed_at: datetime | None
     tag: str | None
     web_url: str | None
+    play_url: str | None = None
 
 
 class MrWaiting(BaseModel):

@@ -182,6 +182,14 @@ données d'exemple (faux GitLab de développement).
     d'activité affiche donc « Le robot » pour ces comptes ; les créations de jalons y sont dites en français
     (corrigé le 1er décembre, après la première mise en service).
 
+11. **Le repo du jeu existe maintenant pour de bon** (1er décembre) : squelette fusionné sur `main`, première
+    issue fermée, registre `docs/ai/AI_LOG.md` présent. L'onglet **IA** et la tuile « Dernière version jouable »
+    ont donc de vraies données à lire. Le registre du jeu a été relu par le parseur du tableau de bord avant
+    chaque poussée : aucune ligne à corriger.
+12. **Aperçu web du jeu** : le repo du jeu sait se publier en page web sur GitLab Pages (sa décision D-011). Le
+    tableau de bord n'héberge rien : il affiche seulement un lien vers ce site, quand son adresse est renseignée
+    (D-023).
+
 ## Décisions
 
 Validées par Arthur le 27 novembre : React + TypeScript, connexion par le GitLab de l'école avec écritures par le
@@ -214,6 +222,8 @@ Détail : `docs/DECISIONS.md`.
      pas avoir chaque annonce en double dans `#tableau`. Conséquence : tant que le bot n'est pas en service, plus
      rien n'annonce les nouvelles tâches dans Discord.
 - [x] Créer les salons Discord et activer les notifications natives (30 novembre, `docs/DISCORD_SETUP.md`).
+- [ ] Renseigner `url_web` dans `config/projet.toml` une fois l'aperçu web du jeu publié (voir « Prochaine
+      étape »).
 - [ ] Retirer au rôle du bot Discord *Gérer les webhooks* et *Gérer les salons*, accordés seulement pour la mise en
       place (*Paramètres du serveur → Rôles → Le surveillant*).
 
@@ -232,7 +242,10 @@ Les réponses par défaut de la session de cadrage sont appliquées. Restent à 
 
 1. **Mise en service des phases 2 et 3** par Arthur (liste ci-dessus) : elles se déploient ensemble.
 2. Démonstration au groupe : chaque membre se connecte avec son compte de l'école et relie son compte Discord.
-3. Dans le dépôt du jeu : créer `docs/ai/AI_LOG.md` (le format est rappelé dans l'onglet **IA**).
+3. **Aperçu web du jeu** : après la fusion de la merge request !2 du repo du jeu, relever l'adresse du site dans
+   GitLab (**Deploy → Pages**), la mettre dans `config/projet.toml` (`[version_jouable] url_web`), puis
+   redéployer le tableau de bord. Le bouton « Jouer dans le navigateur » apparaît alors sur la tuile « Dernière
+   version jouable ».
 4. Hors périmètre, prévu par l'architecture : la commande `/resume` (`docs/ARCHITECTURE.md` §10).
 
 Tout ce que prévoyaient le cahier des charges et `docs/UX.md` est écrit, palette de commandes (`Ctrl/⌘ K`) et

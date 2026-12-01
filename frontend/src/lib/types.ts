@@ -184,6 +184,11 @@ export interface Playable {
   committed_at: string | null;
   tag: string | null;
   web_url: string | null;
+  /**
+   * Adresse de l'aperçu web du jeu (le jeu dans le navigateur, publié par le repo du jeu), si elle est
+   * configurée. C'est toujours la dernière version publiée de la branche par défaut.
+   */
+  play_url: string | null;
 }
 
 export type Attention =

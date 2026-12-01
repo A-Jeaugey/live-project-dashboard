@@ -249,6 +249,7 @@ export function buildMock({ empty = false, now = Date.now() } = {}) {
     merge_requests,
     pipelines: [],
     playable: {
+      play_url: empty ? null : "https://exemple.pages.example/5-nights-at-epita/",
       rule: "pipeline",
       source: "commit",
       fallback_reason: "no_pipeline",

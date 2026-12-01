@@ -135,7 +135,9 @@ L'accueil est une grille de tuiles (« widgets ») :
 - **À venir** : les trois échéances suivantes en petites tuiles, avec leur compte à rebours et un mini-anneau
   d'avancement.
 - **Activité** : les derniers événements depuis la dernière visite, une ligne chacun.
-- **Version jouable**, et une tuile **Mise en place** s'il manque des labels ou des jalons dans GitLab.
+- **Version jouable**, avec un bouton **Jouer dans le navigateur** quand l'aperçu web du jeu est publié (son
+  adresse se règle dans `config/projet.toml`, `[version_jouable] url_web`), et une tuile **Mise en place** s'il
+  manque des labels ou des jalons dans GitLab.
 
 ### 4.2 Tableau
 

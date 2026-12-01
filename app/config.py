@@ -89,6 +89,17 @@ class PlayableConfig(BaseModel):
 
     rule: Literal["pipeline", "tag", "commit"] = Field(default="pipeline", alias="regle")
     tag_pattern: str = Field(default="jouable-*", alias="motif_tag")
+    # Adresse de l'aperçu web du jeu (le jeu dans le navigateur), s'il est publié. Vide : pas de bouton.
+    play_url: str = Field(default="", alias="url_web")
+
+    @field_validator("play_url")
+    @classmethod
+    def _check_play_url(cls, value: str) -> str:
+        """Seule une adresse http(s) devient un lien dans l'interface."""
+        value = value.strip()
+        if value and not value.startswith(("https://", "http://")):
+            raise ValueError("url_web doit commencer par https:// (ou http://)")
+        return value
 
 
 class DomainConfig(BaseModel):

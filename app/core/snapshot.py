@@ -372,7 +372,7 @@ def build_snapshot(
             last_commit=raw.last_commit,
             commits_by_sha=raw.commits,
             project_web_url=project.web_url,
-        ),
+        ).model_copy(update={"play_url": config.playable.play_url or None}),
         attention=attention_rules.build_attention(
             issues=issues, merge_requests=merge_requests, members=members, pipelines=pipelines
         ),

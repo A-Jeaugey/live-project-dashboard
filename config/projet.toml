@@ -21,6 +21,9 @@ fenetre_fait_jours = 14    # durée d'affichage des tâches fermées dans la col
 [version_jouable]
 regle = "pipeline"
 motif_tag = "jouable-*"
+# Adresse de l'aperçu web du jeu (GitLab Pages du repo du jeu : menu Deploy → Pages). Renseignée, elle ajoute
+# le bouton « Jouer dans le navigateur » à la tuile « Dernière version jouable ». Vide : pas de bouton.
+url_web = ""
 
 # Bot Discord. Son jeton est dans `.env` (DISCORD_BOT_TOKEN), jamais ici ; sans jeton, pas de bot.
 [discord]

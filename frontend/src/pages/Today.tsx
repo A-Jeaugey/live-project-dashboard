@@ -391,6 +391,17 @@ export function PlayableCard() {
         {p.source === "pipeline" && " · pipeline réussi"}
       </div>
       {why && <div className="mt-3 text-[12.5px] text-amber">{why}</div>}
+      {p.play_url && (
+        <div className="mt-4">
+          <a href={p.play_url} target="_blank" rel="noreferrer" className="btn">
+            Jouer dans le navigateur ↗
+          </a>
+          <p className="mt-2 text-[12.5px] text-faint">
+            Aperçu de la dernière version de <span className="mono">{snap.project.default_branch}</span>, sans rien
+            installer. Clique dans la page pour que le clavier réponde.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import pytest
+
 from app.core.activity import build_activity, is_bot, map_event
 from app.core.models import ProjectInfo, SyncStatus
 from app.core.playable import choose_playable
@@ -405,3 +407,15 @@ def test_l_instantane_se_serialise_selon_le_contrat():
     assert data["settings"]["column_labels"] == {"idea": "Idée", "todo": "À faire", "doing": "En cours"}
     assert {item["kind"] for item in data["attention"]} == {"mr_waiting", "inconsistent", "member_idle"}
     assert data["generated_at"].endswith(("Z", "+00:00"))
+
+
+def test_l_adresse_de_l_apercu_web_vient_de_la_configuration():
+    assert snapshot(RawState()).playable.play_url is None
+
+    avec = factories.config(version_jouable={"url_web": " https://jeu.exemple.fr/apercu/ "})
+    assert snapshot(RawState(), avec).playable.play_url == "https://jeu.exemple.fr/apercu/"
+
+
+def test_une_adresse_d_apercu_web_qui_n_est_pas_http_est_refusee():
+    with pytest.raises(ValueError, match="url_web"):
+        factories.config(version_jouable={"url_web": "javascript:alert(1)"})
