@@ -19,8 +19,8 @@
 
 ## 2. Navigation
 
-Six entrées, identiques sur ordinateur (barre du haut) et sur téléphone (barre du bas, les deux dernières
-derrière « Plus ») :
+Sept entrées, dans la barre du haut. Sur téléphone, la barre passe sous le logo et défile horizontalement ;
+l'onglet courant y reste toujours visible.
 
 | Entrée | Question | Contenu du cahier des charges couvert |
 |---|---|---|
@@ -30,6 +30,7 @@ derrière « Plus ») :
 | **04 Échéances** | Est-on prêts ? | Jalons, comptes à rebours, avancement, bilan à copier |
 | **05 Projet** | Le dépôt est-il en bonne santé ? | Dernière version jouable, merge requests en attente, pipelines, journal complet, état de la synchro |
 | **Transparence IA** (phase 3) | Comment utilise-t-on l'IA ? | Lecture d'`AI_LOG.md` et des commits `[IA]`, répartitions |
+| **Guide** *(ajout demandé)* | Comment ça marche ? | Mode d'emploi du groupe : la vie d'une tâche, le tableau de bord, Discord, les branches et les merge requests |
 
 Les cinq échéances à préparer sont numérotées **nuit 1 à nuit 5** (le projet s'appelle *5 Nights at EPITA* et il
 reste exactement cinq échéances). Le nom complet de l'échéance reste toujours affiché à côté.
@@ -220,6 +221,36 @@ Onglet **IA**. Vue destinée au jury : sobre, lisible en projection, sans rien d
 Graphiques : une seule série par graphique, donc une seule couleur et pas de légende ; les valeurs sont écrites
 en clair à côté des barres ; une infobulle (survol ou clavier) ajoute la part du total. Le tableau des sessions
 donne tout le détail sans avoir à survoler quoi que ce soit.
+
+### 4.6 bis Mode d'emploi
+
+Onglet **Guide**, demandé par Arthur le 1er décembre 2026 : expliquer à un membre qui arrive comment marche
+l'ensemble, sans lui faire lire quatre documents. Une seule page, avec un sommaire (à gauche sur ordinateur, en
+pastilles qui défilent sur téléphone). Chaque section a une adresse qui se partage : `/guide#git`.
+
+- **En tête** : « Tout part d'une tâche dans GitLab », et le schéma du système (GitLab au centre ; le tableau de
+  bord, Discord, le poste de chacun et l'aperçu web autour, avec ce qui circule entre eux).
+- **Pour commencer** : quatre étapes ; celles que l'outil peut vérifier sont cochées toutes seules (compte Discord
+  relié, tâche en cours).
+- **La vie d'une tâche** : les quatre colonnes et ce qui fait passer de l'une à l'autre, puis six étapes, chacune
+  avec le geste à faire (tableau de bord, Discord ou Git) et la fiche telle qu'elle apparaît à ce moment-là.
+- **Où va quoi ?** : idée, tâche, commentaire, discussion, réunion. La règle : une tâche, c'est quelque chose à
+  produire, avec une fin qu'on peut vérifier.
+- **Le tableau de bord** : les écrans et la question à laquelle chacun répond, les raccourcis.
+- **Discord** : ce qui arrive dans chaque salon et quand, une annonce du bot, les six commandes.
+- **Branches, commits, merge requests** : le schéma d'une branche, le format des noms décortiqué, les commandes
+  dans l'ordre, à copier.
+- **Avec une IA** et **Essayer le jeu**.
+
+Trois principes :
+
+- **Les illustrations sont faites avec la vraie interface** (mêmes classes que les fiches, pastilles et boutons du
+  tableau) : si l'apparence change, elles suivent. Elles sont inertes : rien n'y est cliquable.
+- **Ce qui se règle n'est pas écrit en dur** : seuils, horaires, noms des salons, labels, branche par défaut et
+  adresse de l'aperçu viennent de l'instantané, donc de `config/projet.toml`. La page ne peut pas dire autre
+  chose que ce que fait l'outil.
+- **La référence reste le `CONTRIBUTING.md` du repo du jeu**, vers lequel la page renvoie. Si une règle du groupe
+  change, elle change là-bas d'abord, puis ici (`frontend/src/pages/Guide.tsx`).
 
 ### 4.7 Téléphone
 

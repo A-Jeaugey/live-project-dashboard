@@ -11,6 +11,7 @@ import { UiProvider } from "./lib/ui";
 import { AiLog } from "./pages/AiLog";
 import { Board } from "./pages/Board";
 import { Deadlines } from "./pages/Deadlines";
+import { Guide } from "./pages/Guide";
 import { Login, Splash } from "./pages/Login";
 import { Weekly } from "./pages/Weekly";
 import { Project } from "./pages/Project";
@@ -35,6 +36,7 @@ function Signed({ me }: { me: Me }) {
               <Route path="/projet" element={<Project />} />
               <Route path="/point" element={<Weekly />} />
               <Route path="/ia" element={<AiLog />} />
+              <Route path="/guide" element={<Guide />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
             <IssueSheet />

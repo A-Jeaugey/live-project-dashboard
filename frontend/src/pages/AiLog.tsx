@@ -3,14 +3,8 @@ import { BarList, Columns, type BarRow, type ColumnDatum } from "../components/c
 import { HttpError, useAiLog } from "../lib/api";
 import { ago, plural } from "../lib/format";
 import { useModel } from "../lib/model";
-import type { AiLevel, AiLog as AiLogData, AiSession } from "../lib/types";
-
-const LEVELS: { key: AiLevel; name: string }[] = [
-  { key: "N1", name: "conseil" },
-  { key: "N2", name: "co-écriture" },
-  { key: "N3", name: "génération relue" },
-  { key: "N4", name: "génération d'asset" },
-];
+import type { AiLog as AiLogData, AiSession } from "../lib/types";
+import { AI_LEVELS as LEVELS } from "../lib/voice";
 
 const sessionsUnit = (n: number) => `${n} ${plural(n, "session", "sessions")}`;
 

@@ -61,3 +61,6 @@ essai dans un navigateur (les trois serveurs de dev lancés).
 - Le serveur pose une politique de sécurité (CSP) qui interdit les scripts écrits dans la page : tout script passe
   par un fichier.
 - Un seul serveur Vite à la fois par dossier (verrou de Vite).
+- Le mode d'emploi (`frontend/src/pages/Guide.tsx`, onglet « Guide ») résume les règles du `CONTRIBUTING.md` du repo
+  du jeu, qui fait foi : une règle qui change là-bas se reporte ici. Ses seuils, horaires et salons viennent de
+  l'instantané, jamais d'une valeur écrite en dur.

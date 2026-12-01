@@ -24,6 +24,7 @@ const SCREENS: [string, string][] = [
   ["/projet", "Projet"],
   ["/ia", "Transparence IA"],
   ["/point", "Point hebdo"],
+  ["/guide", "Guide : mode d'emploi"],
 ];
 
 const MAX_TASKS = 8;

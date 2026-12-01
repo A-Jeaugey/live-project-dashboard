@@ -4,7 +4,7 @@ Une ligne par décision structurante. Statuts : **Imposée** (vient du cahier de
 validation du groupe), **Validée**, **Abandonnée**. Une décision validée ne se modifie pas : on en ajoute une
 nouvelle qui la remplace.
 
-Dernière mise à jour : 30 novembre 2026.
+Dernière mise à jour : 1er décembre 2026.
 
 « Validée » : réponse explicite d'Arthur. « Validée par défaut » : Arthur a dit de continuer avec la proposition,
 sans se prononcer point par point. Les autres membres du groupe ne se sont pas encore exprimés.
@@ -34,3 +34,4 @@ sans se prononcer point par point. Les autres membres du groupe ne se sont pas e
 | D-021 | Interface en tuiles sur fond graphite : tuile vedette avec anneaux temps / tâches, widgets, navigation en pastilles, Geist (voir `docs/UX.md` §8) | Validée | Choisie par Arthur parmi trois maquettes, en demandant un fond moins clair que la maquette | Maquettes « produit sombre » et « clair épuré » |
 | D-022 | Une tâche peut avoir plusieurs personnes : prendre une tâche déjà prise, c'est la rejoindre. On ne retire que soi-même sans confirmation ; la dernière personne qui se retire d'une tâche « En cours » la renvoie dans « À faire » | Validée | Demandé par Arthur le 30 novembre : travailler à plusieurs sur une tâche plutôt que se la reprendre. L'instance de l'école autorise plusieurs personnes par issue | Remplacer la personne après confirmation (première version de la phase 2) ; refuser |
 | D-023 | Bouton « Jouer dans le navigateur » sur la tuile « Dernière version jouable » : un simple lien vers l'aperçu web du jeu, publié par le repo du jeu sur GitLab Pages. Le tableau de bord n'héberge ni n'exécute le jeu | Validée | Demandé par Arthur le 1er décembre : essayer la dernière version depuis n'importe quel PC, sans rien installer. Un lien évite d'exécuter sur l'adresse du tableau de bord, où la session est ouverte, du code téléchargé depuis un site tiers | Rendre le jeu sur le serveur et diffuser l'image ; servir l'aperçu depuis le tableau de bord lui-même ; un zip à télécharger |
+| D-024 | Onglet « Guide » : le mode d'emploi du groupe (vie d'une tâche, tableau de bord, Discord, branches et merge requests) vit dans le tableau de bord. Les règles y sont résumées ; le `CONTRIBUTING.md` du repo du jeu reste la référence. Ce qui se règle (seuils, horaires, salons) est lu dans l'instantané, qui expose pour cela les salons et les horaires de la configuration | Validée | Demandé par Arthur le 1er décembre : une explication claire et illustrée, au même endroit que l'outil, là où chaque membre passe déjà | Une page de wiki GitLab ou un document à part : personne ne l'ouvre, et rien ne le tient à jour avec la configuration |

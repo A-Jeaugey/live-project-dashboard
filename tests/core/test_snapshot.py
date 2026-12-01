@@ -405,6 +405,15 @@ def test_l_instantane_se_serialise_selon_le_contrat():
     }
     assert data["deadlines"][1]["week_of"] == "2026-12-07"
     assert data["settings"]["column_labels"] == {"idea": "Idée", "todo": "À faire", "doing": "En cours"}
+    # Lus par le mode d'emploi de l'interface : salons et horaires viennent de la configuration.
+    channels = {"board": "tableau", "code": "code", "announcements": "annonces-projet"}
+    assert data["settings"]["channels"] == channels
+    assert data["settings"]["schedule"] == {
+        "recap_day": "lundi",
+        "recap_time": "09:00",
+        "deadline_days": [30, 14, 7, 1],
+        "deadline_time": "09:00",
+    }
     assert {item["kind"] for item in data["attention"]} == {"mr_waiting", "inconsistent", "member_idle"}
     assert data["generated_at"].endswith(("Z", "+00:00"))
 

@@ -1,5 +1,5 @@
-import type { CSSProperties, ReactNode } from "react";
-import { Link, NavLink } from "react-router";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { Link, NavLink, useLocation } from "react-router";
 import { agoPrecise } from "../lib/format";
 import { useLive } from "../lib/live";
 import { useModel, useNow } from "../lib/model";
@@ -15,6 +15,7 @@ const NAV = [
   { to: "/echeances", label: "Échéances" },
   { to: "/projet", label: "Projet" },
   { to: "/ia", label: "IA" },
+  { to: "/guide", label: "Guide" },
 ];
 
 function Sync() {
@@ -92,16 +93,27 @@ export function Shell({ children }: { children: ReactNode }) {
   const { me } = useModel();
   const compose = useIdeaComposer();
   const search = usePalette();
+  const nav = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+
+  // Sur téléphone, la barre d'onglets défile : l'onglet courant doit rester visible.
+  useEffect(() => {
+    const bar = nav.current;
+    const current = bar?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!bar || !current) return;
+    const overflow = current.offsetLeft + current.offsetWidth - bar.clientWidth;
+    if (current.offsetLeft < bar.scrollLeft || overflow > bar.scrollLeft) bar.scrollLeft = Math.max(0, overflow + 4);
+  }, [pathname]);
 
   return (
     <div className="pb-16">
       <header className="wrap flex flex-wrap items-center gap-x-5 gap-y-3 pt-5 pb-5">
         <Link to="/" className="flex items-center gap-2.5 font-semibold tracking-[-0.02em] text-[15px]">
           <span className="grid h-7 w-7 place-items-center rounded-[9px] bg-lime text-[13px] font-bold text-[#141517]">5</span>
-          <span className="hidden sm:inline">5 Nights at EPITA</span>
+          <span className="hidden sm:inline md:hidden xl:inline">5 Nights at EPITA</span>
         </Link>
 
-        <nav aria-label="Navigation principale" className="seg order-3 w-full md:order-none md:w-auto">
+        <nav ref={nav} aria-label="Navigation principale" className="seg relative order-3 w-full md:order-none md:w-auto">
           {NAV.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.to === "/"}>
               {item.label}
@@ -121,12 +133,12 @@ export function Shell({ children }: { children: ReactNode }) {
               <circle cx="7" cy="7" r="4.6" />
               <path d="m10.6 10.6 3.2 3.2" />
             </svg>
-            <kbd className="hidden lg:inline">{MOD_KEY} K</kbd>
+            <kbd className="hidden xl:inline">{MOD_KEY} K</kbd>
           </button>
           <button type="button" className="capsule border-0 font-medium text-fg hover:bg-tile2" onClick={compose} title="Noter une idée (touche I)">
             <span aria-hidden="true" className="text-lime">＋</span>
             <span className="hidden sm:inline">Idée</span>
-            <kbd className="hidden lg:inline">I</kbd>
+            <kbd className="hidden xl:inline">I</kbd>
           </button>
           <Sync />
           <span className="capsule pr-1.5 pl-1.5">

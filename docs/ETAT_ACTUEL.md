@@ -1,6 +1,7 @@
 # État actuel
 
-Dernière mise à jour : **1er décembre 2026** : les trois phases du cahier des charges sont écrites.
+Dernière mise à jour : **1er décembre 2026** : les trois phases du cahier des charges sont en ligne ; le mode
+d'emploi (onglet « Guide ») est écrit et reste à déployer.
 
 ## Où on en est
 
@@ -9,10 +10,11 @@ Dernière mise à jour : **1er décembre 2026** : les trois phases du cahier des
 webhooks (signature HMAC comprise) et le tunnel Cloudflare fonctionnent en réel. Le serveur Discord est organisé
 et reçoit les notifications natives de GitLab.
 
-**La phase 2 (actions et bot Discord) est écrite et poussée, pas encore déployée.** Les actions du tableau de
-bord sont vérifiées de bout en bout dans un navigateur, contre le faux GitLab. Le bot Discord est testé sans
-Discord : il n'a encore jamais été connecté à un vrai serveur. Aucune écriture n'a été faite sur le vrai projet
-GitLab. Pour la mettre en service : voir « À faire par un membre ».
+**La phase 2 (actions et bot Discord) est en ligne depuis le 1er décembre 2026**, déployée par Arthur. Les
+actions du tableau de bord sont vérifiées de bout en bout dans un navigateur, contre le faux GitLab. En réel, deux
+écritures ont été constatées dans GitLab : la création des labels et des jalons (30 novembre), et une idée notée
+depuis le tableau de bord par Samuel (1er décembre, issue #3 du jeu). Le bot Discord est testé sans Discord : son
+fonctionnement sur le vrai serveur n'a pas été observé depuis une session d'IA.
 
 Ce que la phase 2 ajoute :
 
@@ -25,9 +27,25 @@ Ce que la phase 2 ajoute :
 - **Bot Discord** (`app/bot/`) : `/idee`, `/prends`, `/taches`, `/moi`, `/issue`, `/lier`, annonces dans
   `#tableau` avec bouton « Je prends » (`docs/DISCORD_SETUP.md` §3).
 
-**La phase 3 (automatisations et transparence IA) est écrite et poussée, pas encore déployée.** L'écran
-« Transparence IA » est vérifié de bout en bout contre le faux GitLab. Les automatisations sont testées sans
-Discord : aucun message n'est jamais parti vers un vrai serveur.
+**La phase 3 (automatisations et transparence IA) est en ligne depuis le 1er décembre 2026**, avec la phase 2.
+L'écran « Transparence IA » est vérifié de bout en bout contre le faux GitLab. Les automatisations sont testées
+sans Discord : leurs messages réels (récap, rappels, relances) restent à constater.
+
+**Le mode d'emploi (onglet « Guide ») est écrit et poussé le 1er décembre 2026, pas encore déployé.** Demandé par
+Arthur : une page qui explique, avec des illustrations, comment marche l'ensemble (`docs/UX.md` §4.6 bis,
+décision D-024).
+
+Ce que le mode d'emploi ajoute :
+
+- **Onglet « Guide »** (`/guide`) : le schéma du système, la vie d'une tâche en six étapes, « où va quoi ? », les
+  écrans et les raccourcis, Discord (salons, horaires, commandes), les branches et les merge requests (schéma,
+  noms décortiqués, commandes à copier), l'usage de l'IA, l'aperçu web du jeu. Aussi dans la palette (`Ctrl K`,
+  « guide »).
+- **Contrat** : `Snapshot.settings` expose en plus les noms des salons Discord (`channels`) et les horaires des
+  automatisations (`schedule`), pour que la page les lise dans la configuration au lieu de les recopier.
+- **Barre du haut** : sept onglets. Entre 768 et 1280 px de large, le nom du projet laisse sa place aux onglets
+  (le logo reste) ; les rappels de raccourcis n'apparaissent qu'à partir de 1280 px. Sur téléphone, l'onglet
+  courant reste visible dans la barre qui défile.
 
 Ce que la phase 3 ajoute :
 
@@ -122,6 +140,20 @@ données d'exemple (faux GitLab de développement).
 | Texte des messages (`make dev-apercu QUAND=…`), sur les données d'exemple et sur un projet vide | relu : cohérent dans les deux cas |
 | Graphiques de l'onglet IA : couleur des marques contrôlée par un validateur de palette (clarté et contraste sur le fond des tuiles) ; infobulle au survol et au clavier ; pas de débordement à 390 et 768 px | passe |
 
+### Mode d'emploi, sur le poste de développement (1er décembre 2026)
+
+| Vérification | Résultat |
+|---|---|
+| Tests Python (`make test`), style (`make lint`), compilation de l'interface (`npm run build`) | 427 passent ; propre ; passe |
+| Dans un navigateur, avec les données d'exemple : arrivée par l'onglet, sommaire (défilement, section courante, adresse `/guide#discord`), lien direct `/guide#ia`, lien interne vers les commandes Git, bouton « Copier » (contenu du presse-papiers relu), vignettes vers les écrans, palette (« guide ») | passe |
+| Dans un navigateur, contre le serveur et le faux GitLab, après connexion : salons, horaires et seuils affichés sont ceux de la configuration ; « Pour commencer » reflète l'état réel (bot absent, tâche en cours) ; lien vers `CONTRIBUTING.md` construit avec l'adresse du projet | passe |
+| Illustrations inertes (aucun clic possible sur le faux bouton « Je prends ») | passe |
+| Largeurs 390, 820 et 1440 px : pas de débordement horizontal ; barre du haut sur une ligne à partir de 1024 px ; onglet courant visible sur téléphone | passe |
+| Captures de `docs/apercu/` refaites avec le septième onglet ; `guide.jpg` ajoutée | fait |
+
+Non vérifié pour le mode d'emploi : le rendu avec un bot connecté et un compte Discord relié (les deux états
+existent dans le code, seul « bot absent » a été vu) ; la lecture par un vrai membre qui découvre le projet.
+
 ## Ce qui n'a pas pu être vérifié
 
 - **Le bot sur un vrai serveur Discord** : connexion, enregistrement des commandes, annonces dans `#tableau`,
@@ -130,9 +162,10 @@ données d'exemple (faux GitLab de développement).
 - **La lecture du registre et des commits sur le vrai GitLab** : aucun appel fait. Le dépôt du jeu ne contient
   aujourd'hui qu'un `README.md`.
 - **Les écritures sur le vrai GitLab**, en partie. Vérifié en réel le 30 novembre : la création des labels et
-  des jalons (relus dans l'API le 1er décembre : 10 labels aux bonnes couleurs, 5 jalons aux bonnes dates). Pas
-  encore vérifié : tout ce qui touche une issue (créer une idée, prendre, rendre, fermer), le projet n'ayant
-  toujours aucune issue. Deux points reposent sur la documentation de GitLab et non sur un essai :
+  des jalons (relus dans l'API le 1er décembre : 10 labels aux bonnes couleurs, 5 jalons aux bonnes dates), et
+  la création d'une idée depuis le tableau de bord (issue #3 du jeu, proposée par Samuel le 1er décembre, relue
+  dans l'API). Pas encore constaté : prendre, rendre, déplacer, fermer. Deux points reposent sur la documentation
+  de GitLab et non sur un essai :
   désassigner une issue avec `assignee_ids: [0]`, et la réponse exacte à la création d'un jalon qui existe déjà.
   **Plusieurs personnes sur une même issue** : la fiche du projet montre les champs de l'édition payante de
   GitLab, qui le permet, mais aucune issue n'a encore été assignée à deux personnes en vrai. Si l'instance le
@@ -223,7 +256,11 @@ Détail : `docs/DECISIONS.md`.
      rien n'annonce les nouvelles tâches dans Discord.
 - [x] Créer les salons Discord et activer les notifications natives (30 novembre, `docs/DISCORD_SETUP.md`).
 - [x] `url_web` renseigné dans `config/projet.toml` (1er décembre) : l'aperçu web du jeu est publié à l'adresse
-      <https://5-nights-at-epita-ccce07.pages.epita.fr>. Reste à redéployer le tableau de bord pour voir le bouton.
+      <https://5-nights-at-epita-ccce07.pages.epita.fr>. Redéployé par Arthur le même jour.
+- [ ] **Déployer le mode d'emploi** : `git pull && docker compose up -d --build`, puis ouvrir l'onglet « Guide ».
+- [ ] Faire relire le mode d'emploi par les autres membres : c'est à eux qu'il s'adresse. Deux règles y sont
+      écrites sans avoir été discutées en groupe : « une tâche, c'est quelque chose à produire, avec une fin
+      qu'on peut vérifier », et « une réunion se planifie par un événement Discord, pas par une tâche ».
 - [ ] Retirer au rôle du bot Discord *Gérer les webhooks* et *Gérer les salons*, accordés seulement pour la mise en
       place (*Paramètres du serveur → Rôles → Le surveillant*).
 
@@ -240,12 +277,10 @@ Les réponses par défaut de la session de cadrage sont appliquées. Restent à 
 
 ## Prochaine étape
 
-1. **Mise en service des phases 2 et 3** par Arthur (liste ci-dessus) : elles se déploient ensemble.
-2. Démonstration au groupe : chaque membre se connecte avec son compte de l'école et relie son compte Discord.
-3. **Aperçu web du jeu** : après la fusion de la merge request !2 du repo du jeu, relever l'adresse du site dans
-   GitLab (**Deploy → Pages**), la mettre dans `config/projet.toml` (`[version_jouable] url_web`), puis
-   redéployer le tableau de bord. Le bouton « Jouer dans le navigateur » apparaît alors sur la tuile « Dernière
-   version jouable ».
+1. **Déployer le mode d'emploi**, puis le faire lire au groupe.
+2. Constater en réel ce qui reste de la mise en service des phases 2 et 3 (liste ci-dessus) : état du bot dans
+   l'onglet Projet, premier récap, premières relances.
+3. Démonstration au groupe : chaque membre se connecte avec son compte de l'école et relie son compte Discord.
 4. Hors périmètre, prévu par l'architecture : la commande `/resume` (`docs/ARCHITECTURE.md` §10).
 
 Tout ce que prévoyaient le cahier des charges et `docs/UX.md` est écrit, palette de commandes (`Ctrl/⌘ K`) et

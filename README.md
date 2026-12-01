@@ -15,8 +15,11 @@ temps passe (deux anneaux : temps écoulé et tâches rendues), et qui fait quoi
 Autres captures : [tableau](docs/apercu/tableau.jpg), [détail d'une tâche](docs/apercu/detail.jpg),
 [point hebdo](docs/apercu/point-hebdo.jpg), [équipe](docs/apercu/equipe.jpg),
 [échéances](docs/apercu/echeances.jpg), [transparence IA](docs/apercu/ia.jpg), [projet](docs/apercu/projet.jpg),
-[palette de commandes](docs/apercu/palette.jpg), [téléphone](docs/apercu/telephone.jpg). Les tâches visibles sur
-ces images sont des **données d'exemple**.
+[palette de commandes](docs/apercu/palette.jpg), [mode d'emploi](docs/apercu/guide.jpg),
+[téléphone](docs/apercu/telephone.jpg). Les tâches visibles sur ces images sont des **données d'exemple**.
+
+Pour savoir comment le groupe s'en sert (la vie d'une tâche, Discord, les branches et les merge requests) :
+l'onglet **Guide** de l'outil.
 
 ## État
 
@@ -24,14 +27,16 @@ ces images sont des **données d'exemple**.
 réservée aux membres du projet). Tableau, équipe, échéances, santé du projet, détail d'une tâche, mise à jour en
 direct, connexion par le GitLab de l'école. Connexion, webhooks et tunnel vérifiés en réel.
 
-**Phase 2 (actions et bot Discord) écrite, pas encore déployée.** Prendre une tâche, glisser une fiche, noter
-une idée, point hebdo, création des labels et jalons manquants ; bot Discord avec `/idee`, `/prends`, `/taches`,
-`/moi`, `/issue`, `/lier`. Vérifiée contre un faux GitLab ; le bot n'a pas encore été connecté à Discord. Ce
-qu'il faut faire pour la mettre en service : [`docs/ETAT_ACTUEL.md`](docs/ETAT_ACTUEL.md).
+**Phase 2 (actions et bot Discord) en ligne depuis le 1er décembre 2026.** Prendre une tâche, glisser une fiche,
+noter une idée, point hebdo, création des labels et jalons manquants ; bot Discord avec `/idee`, `/prends`,
+`/taches`, `/moi`, `/issue`, `/lier`. Vérifiée contre un faux GitLab ; ce qui reste à constater en réel est
+listé dans [`docs/ETAT_ACTUEL.md`](docs/ETAT_ACTUEL.md).
 
-**Phase 3 (automatisations et transparence IA) écrite, pas encore déployée.** Récap du lundi, rappels d'échéance
-(J-30, J-14, J-7, J-1), relances de relecture et de tâches qui dorment ; onglet « IA » qui lit le registre d'usage
-de l'IA du dépôt du jeu. Les messages n'ont encore jamais été envoyés à un vrai Discord.
+**Phase 3 (automatisations et transparence IA) en ligne depuis le 1er décembre 2026.** Récap du lundi, rappels
+d'échéance (J-30, J-14, J-7, J-1), relances de relecture et de tâches qui dorment ; onglet « IA » qui lit le
+registre d'usage de l'IA du dépôt du jeu. Le bon fonctionnement du bot sur le vrai Discord reste à constater.
+
+**Mode d'emploi** (onglet « Guide ») : écrit le 1er décembre 2026, à déployer.
 
 ## Essayer sur son ordinateur
 

@@ -214,6 +214,8 @@ export function buildMock({ empty = false, now = Date.now() } = {}) {
       stale_days: 14,
       review_hours: 48,
       column_labels: { idea: "Idée", todo: "À faire", doing: "En cours" },
+      channels: { board: "tableau", code: "code", announcements: "annonces-projet" },
+      schedule: { recap_day: "lundi", recap_time: "09:00", deadline_days: [30, 14, 7, 1], deadline_time: "09:00" },
     },
     members: MEMBERS,
     domains: DOMAINS,

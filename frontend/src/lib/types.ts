@@ -248,6 +248,14 @@ export interface Snapshot {
     review_hours: number;
     /** Noms des labels de colonne dans GitLab. */
     column_labels: { idea: string; todo: string; doing: string };
+    /** Salons Discord où le bot publie, sans le « # ». */
+    channels: { board: string; code: string; announcements: string };
+    /**
+     * Horaires des automatisations, à l'heure locale du projet : jour (« lundi ») et heure (« HH:MM ») du récap,
+     * seuils des rappels d'échéance en jours (du plus lointain au plus proche) et leur heure. L'heure des
+     * relances quotidiennes est dans `automations.nudge_time`.
+     */
+    schedule: { recap_day: string; recap_time: string; deadline_days: number[]; deadline_time: string };
   };
   members: Member[];
   domains: Domain[];

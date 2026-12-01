@@ -17,6 +17,7 @@ from app.core.columns import ColumnLabels, classify, normalize_label
 from app.core.models import (
     Automations,
     Capabilities,
+    ChannelNames,
     ColumnKey,
     ColumnLabelNames,
     Domain,
@@ -28,6 +29,7 @@ from app.core.models import (
     Note,
     Pipeline,
     ProjectInfo,
+    Schedule,
     Setup,
     Snapshot,
     SnapshotSettings,
@@ -353,6 +355,17 @@ def build_snapshot(
             review_hours=config.thresholds.review_hours,
             column_labels=ColumnLabelNames(
                 idea=config.columns.idea, todo=config.columns.todo, doing=config.columns.doing
+            ),
+            channels=ChannelNames(
+                board=config.discord.board_channel,
+                code=config.discord.code_channel,
+                announcements=config.discord.announcements_channel,
+            ),
+            schedule=Schedule(
+                recap_day=config.automations.recap_day,
+                recap_time=config.automations.recap_time,
+                deadline_days=list(config.automations.deadline_days),
+                deadline_time=config.automations.deadline_time,
             ),
         ),
         members=members,

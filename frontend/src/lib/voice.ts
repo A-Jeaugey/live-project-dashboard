@@ -3,7 +3,7 @@
 
 import { duration, list, plural } from "./format";
 import type { Model } from "./model";
-import type { Activity, Attention, ColumnKey } from "./types";
+import type { Activity, AiLevel, Attention, ColumnKey } from "./types";
 
 export const COLUMN_NAMES: Record<ColumnKey, string> = {
   idea: "Idées",
@@ -11,6 +11,14 @@ export const COLUMN_NAMES: Record<ColumnKey, string> = {
   doing: "En cours",
   done: "Fait",
 };
+
+/** Les quatre niveaux d'usage de l'IA du registre, du plus léger au plus lourd. */
+export const AI_LEVELS: { key: AiLevel; name: string }[] = [
+  { key: "N1", name: "conseil" },
+  { key: "N2", name: "co-écriture" },
+  { key: "N3", name: "génération relue" },
+  { key: "N4", name: "génération d'asset" },
+];
 
 /** Le résumé en tête d'accueil : une à trois phrases, les plus urgentes d'abord. */
 export function briefing(m: Model): string {

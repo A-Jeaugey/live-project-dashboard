@@ -236,11 +236,30 @@ class ColumnLabelNames(BaseModel):
     doing: str
 
 
+class ChannelNames(BaseModel):
+    """Salons Discord où le bot publie, sans le « # »."""
+
+    board: str
+    code: str
+    announcements: str
+
+
+class Schedule(BaseModel):
+    """Horaires des automatisations, à l'heure locale du projet (les relances : `Automations.nudge_time`)."""
+
+    recap_day: str
+    recap_time: str
+    deadline_days: list[int]
+    deadline_time: str
+
+
 class SnapshotSettings(BaseModel):
     done_window_days: int
     stale_days: int
     review_hours: int
     column_labels: ColumnLabelNames
+    channels: ChannelNames
+    schedule: Schedule
 
 
 class Setup(BaseModel):
