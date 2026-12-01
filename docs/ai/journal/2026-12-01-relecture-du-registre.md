@@ -54,6 +54,12 @@ La première version de `replace_checked` acceptait de modifier la ligne de sép
 donnait son contenu. L'action ne pouvait pas l'atteindre (elle ne vise que des sessions lues par le parseur),
 mais la fonction refuse maintenant l'en-tête et la séparation.
 
+## Retour d'Arthur après la mise en ligne
+
+Le champ est prérempli avec le texte déjà présent dans le registre (les faits notés à la fin de la session, suivis
+de « à compléter »). Arthur a demandé pourquoi c'était déjà écrit : une phrase d'explication a été ajoutée
+au-dessus du champ.
+
 ## Vérifications
 
 - `make test` : 517 passent (51 nouveaux). `make lint`, `npm run build` : passent.

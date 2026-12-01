@@ -134,6 +134,12 @@ function PendingRow({ session }: { session: AiSession }) {
           <label htmlFor={field} className="text-[12.5px] font-medium text-muted">
             Ce que tu as vérifié ou modifié
           </label>
+          {session.checked && (
+            <p id={`${field}-origine`} className="mt-1 text-[12.5px] text-faint">
+              Le champ reprend ce qui est déjà noté dans le registre depuis la fin de la session. Garde ce qui est vrai,
+              corrige le reste, et remplace « à compléter » par ce que tu as fait toi-même.
+            </p>
+          )}
           <textarea
             id={field}
             value={text}
@@ -141,7 +147,7 @@ function PendingRow({ session }: { session: AiSession }) {
             maxLength={MAX_STATEMENT + 200}
             disabled={!registry.canWrite || sending}
             aria-invalid={touched && problem !== null}
-            aria-describedby={`${field}-aide`}
+            aria-describedby={session.checked ? `${field}-origine ${field}-aide` : `${field}-aide`}
             onChange={(event) => {
               setText(event.target.value);
               setError(null);
