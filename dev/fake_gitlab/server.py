@@ -213,12 +213,48 @@ def commits(request: Request) -> JSONResponse:
     return paginated(state.commits, request)
 
 
+def tree(ref: str | None) -> dict[str, str] | None:
+    """Les fichiers d'une branche, ou None si elle n'existe pas."""
+    if ref in (None, "", state.project["default_branch"]):
+        return state.files
+    return state.branches.get(ref)
+
+
+def last_commit_of(ref: str, path: str) -> str:
+    return state.file_commits.get((ref, path), "0" * 39 + "1")
+
+
 @app.get(P + "/repository/files/{file_path:path}/raw", dependencies=[Guard])
-def raw_file(file_path: str) -> Response:
-    content = state.files.get(unquote(file_path))
+def raw_file(file_path: str, ref: str | None = None) -> Response:
+    content = (tree(ref) or {}).get(unquote(file_path))
     if content is None:
         raise HTTPException(status_code=404, detail="404 File Not Found")
     return Response(content, media_type="text/plain; charset=utf-8")
+
+
+@app.get(P + "/repository/files/{file_path:path}", dependencies=[Guard])
+def file_with_identity(file_path: str, ref: str | None = None) -> dict[str, Any]:
+    path = unquote(file_path)
+    branch = ref or state.project["default_branch"]
+    content = (tree(branch) or {}).get(path)
+    if content is None:
+        raise HTTPException(status_code=404, detail="404 File Not Found")
+    return {
+        "file_name": path.rsplit("/", 1)[-1],
+        "file_path": path,
+        "ref": branch,
+        "encoding": "base64",
+        "content": base64.b64encode(content.encode()).decode(),
+        "last_commit_id": last_commit_of(branch, path),
+    }
+
+
+@app.get(P + "/repository/branches/{name:path}", dependencies=[Guard])
+def branch(name: str) -> dict[str, Any]:
+    name = unquote(name)
+    if tree(name) is None:
+        raise HTTPException(status_code=404, detail="404 Branch Not Found")
+    return {"name": name, "protected": name == state.project["default_branch"]}
 
 
 @app.get(P + "/repository/tags", dependencies=[Guard])
@@ -428,6 +464,96 @@ async def create_issue(request: Request, background: BackgroundTasks) -> JSONRes
         created["assignees"], created["assignee"] = people, (people[0] if people else None)
     notify(background, created["iid"], "open")
     return JSONResponse(created, status_code=201)
+
+
+def require_developer() -> JSONResponse | None:
+    """Comme GitLab : écrire dans le dépôt demande au moins le rôle Developer."""
+    if state.token_role < 30:
+        return gitlab_error(403, "403 Forbidden")
+    return None
+
+
+@app.post(P + "/repository/commits", dependencies=[WriteGuard])
+async def create_commit(request: Request) -> JSONResponse:
+    if (refused := require_developer()) is not None:
+        return refused
+    body = await read_body(request)
+    name, main = str(body.get("branch") or ""), state.project["default_branch"]
+    if name == main:
+        return gitlab_error(403, "You are not allowed to push into this branch")
+    if tree(name) is None:
+        start = str(body.get("start_branch") or "")
+        source = tree(start) if start else None
+        if source is None:
+            return gitlab_error(400, "You can only create or edit files when you are on a branch")
+        state.branches[name] = dict(source)
+        for path in source:
+            state.file_commits[(name, path)] = last_commit_of(start, path)
+    files = state.branches[name]
+    sha = uuid.uuid4().hex + uuid.uuid4().hex[:8]
+    for action in body.get("actions") or []:
+        path = str(action.get("file_path") or "")
+        if action.get("action") != "update" or path not in files:
+            return gitlab_error(400, "A file with this name doesn't exist")
+        known = action.get("last_commit_id")
+        if known and known != last_commit_of(name, path):
+            return gitlab_error(
+                400, "You are attempting to update a file that has changed since you started."
+            )
+        files[path] = str(action.get("content") or "")
+        state.file_commits[(name, path)] = sha
+    title = str(body.get("commit_message") or "").split("\n", 1)[0]
+    author = str(body.get("author_name") or state.user(BOT_USERNAME)["name"])
+    return JSONResponse(
+        {"id": sha, "short_id": sha[:8], "title": title, "author_name": author}, status_code=201
+    )
+
+
+@app.post(P + "/merge_requests", dependencies=[WriteGuard])
+async def create_merge_request(request: Request, background: BackgroundTasks) -> JSONResponse:
+    if (refused := require_developer()) is not None:
+        return refused
+    body = await read_body(request)
+    source = str(body.get("source_branch") or "")
+    if tree(source) is None or source == state.project["default_branch"]:
+        return gitlab_error(400, {"source_branch": ["is invalid"]})
+    if any(mr["source_branch"] == source and mr["state"] == "opened" for mr in state.merge_requests.values()):
+        return gitlab_error(409, ["Another open merge request already exists for this source branch"])
+    iid = max(state.merge_requests, default=0) + 1
+    created = now_iso()
+    assignees = project_users([body["assignee_id"]]) if body.get("assignee_id") else []
+    state.merge_requests[iid] = {
+        "id": 50000 + iid,
+        "iid": iid,
+        "project_id": PROJECT_ID,
+        "title": str(body.get("title") or ""),
+        "description": str(body.get("description") or ""),
+        "state": "opened",
+        "draft": False,
+        "work_in_progress": False,
+        "created_at": created,
+        "updated_at": created,
+        "source_branch": source,
+        "target_branch": str(body.get("target_branch") or state.project["default_branch"]),
+        "author": state.user(BOT_USERNAME),
+        "assignees": assignees,
+        "reviewers": [],
+        "sha": uuid.uuid4().hex + uuid.uuid4().hex[:8],
+        "head_pipeline": None,
+        "user_notes_count": 0,
+        "web_url": f"{state.project_url}/-/merge_requests/{iid}",
+    }
+    state.closes[iid], state.approvals[iid] = [], []
+    state.add_event(
+        "opened",
+        "MergeRequest",
+        BOT_USERNAME,
+        target_iid=iid,
+        target_title=state.merge_requests[iid]["title"],
+    )
+    if WEBHOOK_ON_WRITE:
+        background.add_task(_merge_request_webhook, iid, "open")
+    return JSONResponse(state.merge_requests[iid], status_code=201)
 
 
 @app.post(P + "/labels", dependencies=[WriteGuard])
@@ -699,6 +825,15 @@ def _send_webhook(kind: str, payload: dict[str, Any]) -> str:
     return f"HTTP {response.status_code}"
 
 
+def _merge_request_webhook(iid: int, action: str) -> str:
+    payload = {
+        "object_kind": "merge_request",
+        "project": {"id": PROJECT_ID, "path_with_namespace": PROJECT_PATH},
+        "object_attributes": {"iid": iid, "action": action},
+    }
+    return _send_webhook("Merge Request Hook", payload)
+
+
 def _issue_webhook(iid: int, action: str) -> str:
     payload = {
         "object_kind": "issue",
@@ -716,7 +851,10 @@ def dev_help() -> dict[str, Any]:
             "POST /_dev/issues/{iid}": "modifie une issue : title, labels, assignees, state (opened|closed), par",
             "POST /_dev/issues": "crée une issue : title, labels, par",
             "POST /_dev/merge_requests/{iid}/approve?par=…": "approuve une merge request",
+            "POST /_dev/merge_requests/{iid}/merge?par=…": "fusionne une merge request : les fichiers de sa "
+            "branche arrivent sur la branche principale",
             "POST /_dev/token?scopes=read_api": "token en lecture seule (scopes=api pour revenir à l'écriture) ; "
+            "?role=20 lui donne le rôle Reporter (30 : Developer), qui ne peut pas écrire dans le dépôt ; "
             "l'application le voit à sa prochaine relecture complète",
             "POST /_dev/labels/supprimer?noms=…": "supprime des labels (par défaut ceux des colonnes) ; comme sur "
             "GitLab, les issues les perdent aussi",
@@ -796,13 +934,40 @@ def dev_approve(iid: int, par: str = "louis.landanger", webhook: bool = False) -
 
 
 @app.post("/_dev/token")
-def dev_token(scopes: str = "api") -> dict[str, Any]:
-    state.token_scopes = name_list(scopes)
+def dev_token(scopes: str | None = None, role: int | None = None) -> dict[str, Any]:
+    if scopes is not None:
+        state.token_scopes = name_list(scopes)
+    if role is not None:
+        state.token_role = role
+        state.project["permissions"]["project_access"]["access_level"] = role
     return {
         "scopes": state.token_scopes,
         "écriture": "api" in state.token_scopes,
+        "rôle": state.token_role,
+        "dépôt": state.token_role >= 30,
         "note": "l'application relit les droits du token à sa prochaine relecture complète",
     }
+
+
+@app.post("/_dev/merge_requests/{iid}/merge")
+def dev_merge(iid: int, par: str = "louis.landanger", webhook: bool = False) -> dict[str, Any]:
+    """Fusionne une merge request : les fichiers de sa branche arrivent sur la branche principale."""
+    current = state.merge_requests.get(iid)
+    if current is None or current["state"] != "opened":
+        raise HTTPException(status_code=404, detail="Merge request ouverte introuvable")
+    main = state.project["default_branch"]
+    changed = []
+    for path, content in (state.branches.pop(current["source_branch"], None) or {}).items():
+        if state.files.get(path) != content:
+            state.files[path] = content
+            state.file_commits[(main, path)] = uuid.uuid4().hex + uuid.uuid4().hex[:8]
+            changed.append(path)
+    current["state"], current["updated_at"] = "merged", now_iso()
+    state.add_event("accepted", "MergeRequest", par, target_iid=iid, target_title=current["title"])
+    sent = "non envoyé"
+    if webhook:
+        sent = f"{_merge_request_webhook(iid, 'merge')} puis {_push_webhook()}"
+    return {"fusionnée": iid, "fichiers": changed, "webhook": sent}
 
 
 @app.post("/_dev/labels/supprimer")

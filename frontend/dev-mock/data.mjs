@@ -228,6 +228,8 @@ export function buildMock({ empty = false, now = Date.now() } = {}) {
     capabilities: {
       write: false,
       write_reason: "Données d'exemple : les actions ne sont pas branchées dans ce mode.",
+      registry_write: false,
+      registry_reason: "Données d'exemple : le registre ne peut pas être modifié dans ce mode.",
       bot: { enabled: false, connected: false, guild: null, linked: [] },
     },
     automations: {
@@ -320,10 +322,10 @@ export function buildAiLog({ empty = false, now = Date.now() } = {}) {
     [30, ["Samuel"], "Midjourney", "N4", ["assets/textures/mur_couloir.png"], "Texture de mur de couloir", "Recadrée et assombrie dans GIMP"],
     [29, ["Eliott"], "Claude Code", "N2", ["src/ui/menu.py"], "Co-écriture du menu principal", "Disposition et navigation au clavier refaites"],
     [23, ["Théo"], "Claude Code", "N3", ["src/ia/poursuite.py", "tests/test_poursuite.py"], "Tests unitaires de la poursuite générés à partir du code", "Deux tests corrigés, un cas limite ajouté"],
-    [22, ["Arthur", "Louis"], "Claude Code", "N2", ["src/joueur/deplacement.py"], "Aide au débogage des collisions avec les portes", "Correctif réécrit et testé en jeu"],
+    [22, ["Arthur", "Louis"], "Claude Code", "N2", ["src/joueur/deplacement.py"], "Aide au débogage des collisions avec les portes", "Louis a réécrit le correctif. Relecture : à compléter par Arthur"],
     [16, ["Samuel"], "Suno", "N4", ["assets/son/ambiance_nuit.ogg"], "Boucle d'ambiance nocturne", "Découpée et normalisée dans Audacity"],
     [15, ["Louis"], "Claude Code", "N3", ["src/scene/lumieres.py"], "Gestion des lumières qui s'éteignent par zone", "Paramètres réglés en jeu, une fonction supprimée"],
-    [9, ["Arthur"], "Claude Code", "N3", ["docs/CdST.md", "docs/planning.md"], "Mise en forme du tableau de répartition des tâches", "Contenu vérifié avec le groupe"],
+    [9, ["Arthur"], "Claude Code", "N3", ["docs/CdST.md", "docs/planning.md"], "Mise en forme du tableau de répartition des tâches", "Arthur a validé le plan. Relecture du contenu : à compléter par Arthur"],
     [8, ["Eliott"], "ChatGPT", "N1", ["src/ui/pause.py"], "Conseils sur la gestion des états du menu pause", "Rien n'a été copié"],
     [3, ["Théo"], "Claude Code", "N2", ["src/ia/patrouille.py"], "Co-écriture du retour à la patrouille", "Machine à états simplifiée"],
     [1, ["Samuel"], "Claude Code", "N3", ["src/outils/export_plan.py"], "Script d'export du plan de l'étage", "Relu, chemins rendus configurables"],
@@ -341,6 +343,12 @@ export function buildAiLog({ empty = false, now = Date.now() } = {}) {
     did,
     checked,
     journal: { label: `${day(back)}-session`, url: `${base}/-/blob/main/docs/ai/journal/${day(back)}-session.md` },
+    pending: /à compléter/i.test(checked),
+    // Une des deux lignes à compléter est déjà proposée dans une merge request ouverte.
+    proposal:
+      back === 22
+        ? { text: "J'ai relu le correctif et rejoué la scène des portes.", mr_iid: 9, mr_url: `${base}/-/merge_requests/9` }
+        : null,
   }));
   return {
     ...head,

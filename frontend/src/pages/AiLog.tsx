@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Agent, PageHead, Pill, Tile } from "../components/bits";
+import { useRegistry } from "../lib/actions";
 import { BarList, Columns, type BarRow, type ColumnDatum } from "../components/charts";
 import { HttpError, useAiLog } from "../lib/api";
 import { ago, plural } from "../lib/format";
@@ -67,7 +69,127 @@ function Format({ log }: { log: AiLogData }) {
   );
 }
 
-/** Lecture du registre d'usage de l'IA du dépôt du jeu, sans retouche. Vue destinée au jury. */
+const MAX_STATEMENT = 600;
+
+/** Ce qui empêche d'envoyer le texte tel quel, ou null. Le serveur refait les mêmes contrôles. */
+function statementProblem(text: string): string | null {
+  const cleaned = text.trim();
+  if (!cleaned) return "Écris ce que tu as relu, lancé ou modifié.";
+  if (/[àa] compl[ée]ter/i.test(cleaned)) return "Remplace « à compléter » par ce que tu as vraiment vérifié.";
+  if (cleaned.includes("|")) return "Pas de barre verticale « | » : elle casserait le tableau du registre.";
+  if (cleaned.length > MAX_STATEMENT) return `${MAX_STATEMENT} caractères au plus : le détail va dans le journal.`;
+  return null;
+}
+
+/** Une ligne du registre que la personne connectée doit encore compléter, avec son champ de saisie. */
+function PendingRow({ session }: { session: AiSession }) {
+  const registry = useRegistry();
+  const [text, setText] = useState(session.checked);
+  const [error, setError] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
+  const sending = registry.sending === session.line;
+  const problem = statementProblem(text);
+  const field = `registre-${session.line}`;
+
+  const submit = async () => {
+    setTouched(true);
+    if (problem || sending) return;
+    setError(await registry.complete(session, text.trim()));
+  };
+
+  return (
+    <li className="chiptile">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="font-semibold tabular-nums">{dayYearFmt.format(dayOf(session.date))}</span>
+        <Pill>{session.level}</Pill>
+        <span className="text-muted">{session.tool}</span>
+        {session.journal?.url && (
+          <a href={session.journal.url} target="_blank" rel="noreferrer" className="title-link ml-auto text-[13px]">
+            Lire le journal ↗
+          </a>
+        )}
+      </div>
+      <p className="mt-2 text-[13.5px]">{session.did}</p>
+      {session.files.length > 0 && <p className="mono mt-1.5 break-words text-faint">{session.files.join(" · ")}</p>}
+
+      {session.proposal ? (
+        <div className="mt-3 rounded-xl bg-tile px-3.5 py-3 text-[13.5px]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Pill color="var(--blue)">proposé</Pill>
+            <a href={session.proposal.mr_url} target="_blank" rel="noreferrer" className="title-link">
+              merge request !{session.proposal.mr_iid} ↗
+            </a>
+            <span className="text-muted">à faire fusionner par un autre membre</span>
+          </div>
+          <p className="mt-2 text-muted">« {session.proposal.text} »</p>
+        </div>
+      ) : (
+        <form
+          className="mt-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <label htmlFor={field} className="text-[12.5px] font-medium text-muted">
+            Ce que tu as vérifié ou modifié
+          </label>
+          <textarea
+            id={field}
+            value={text}
+            rows={3}
+            maxLength={MAX_STATEMENT + 200}
+            disabled={!registry.canWrite || sending}
+            aria-invalid={touched && problem !== null}
+            aria-describedby={`${field}-aide`}
+            onChange={(event) => {
+              setText(event.target.value);
+              setError(null);
+            }}
+            className="mt-1.5 block w-full resize-y rounded-xl border-0 bg-tile px-3.5 py-2.5 text-[14px] text-fg outline-none placeholder:text-faint focus:bg-tile3 disabled:opacity-60"
+          />
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p id={`${field}-aide`} className={`min-w-0 flex-1 text-[12.5px] ${error || (touched && problem) ? "text-red" : "text-faint"}`} role={error ? "alert" : undefined}>
+              {error ?? (touched && problem ? problem : !registry.canWrite ? registry.reason : "Dire ce que tu n'as pas relu est permis, et vaut mieux qu'un « tout vérifié ».")}
+            </p>
+            <button type="submit" className="btn h-9" disabled={!registry.canWrite || sending}>
+              {sending ? "Envoi…" : "Envoyer en relecture"}
+            </button>
+          </div>
+        </form>
+      )}
+    </li>
+  );
+}
+
+/** Les lignes du registre où la personne connectée est citée et où « vérifié » reste à compléter. */
+function MyRegistry({ sessions }: { sessions: AiSession[] }) {
+  const { me } = useModel();
+  const mine = sessions.filter((session) => session.pending && session.members.includes(me.username));
+  if (mine.length === 0) return null;
+  const waiting = mine.filter((session) => !session.proposal).length;
+
+  return (
+    <Tile
+      title="À compléter par toi"
+      meta={waiting > 0 ? `${waiting} ${plural(waiting, "ligne", "lignes")}` : "tout est proposé, en attente de fusion"}
+      className="col-span-12"
+    >
+      <p className="max-w-[78ch] text-[13.5px] text-muted">
+        La colonne « Ce que l'humain a vérifié ou modifié » s'écrit par la personne concernée. Ton texte part dans une
+        merge request du dépôt du jeu, à ton nom : rien n'arrive sur la branche principale tant qu'un autre membre ne
+        l'a pas fusionnée.
+      </p>
+      <ul className="m-0 mt-4 grid list-none gap-3 p-0 lg:grid-cols-2">
+        {mine.map((session) => (
+          <PendingRow key={`${session.line}-${session.checked}`} session={session} />
+        ))}
+      </ul>
+    </Tile>
+  );
+}
+
+/** Lecture du registre d'usage de l'IA du dépôt du jeu. Vue destinée au jury. */
 export function AiLog() {
   const m = useModel();
   const query = useAiLog();
@@ -171,7 +293,8 @@ export function AiLog() {
       <p className="max-w-[78ch] text-muted">
         Chaque session de travail avec une IA est consignée par le groupe dans{" "}
         <span className="mono text-fg">{log.path}</span>, dans le dépôt du jeu. Cette page affiche ce fichier tel
-        qu'il est, sans retouche, avec les commits marqués <span className="mono text-fg">{log.commit_marker}</span>.
+        qu'il est sur la branche <span className="mono text-fg">{log.ref}</span>, sans retouche, avec les commits
+        marqués <span className="mono text-fg">{log.commit_marker}</span>.
       </p>
 
       {log.status === "error" && (
@@ -197,6 +320,8 @@ export function AiLog() {
         </div>
       ) : (
         <div className="bento">
+          <MyRegistry sessions={sessions} />
+
           <Tile hero className="col-span-12 md:col-span-6 lg:col-span-4">
             <div className="big text-[64px] [font-variant-numeric:normal]">{total}</div>
             <div className="mt-3 font-semibold">{plural(total, "session consignée", "sessions consignées")}</div>
@@ -286,7 +411,14 @@ export function AiLog() {
                             <div className="mono mt-1.5 text-faint">{session.files.slice(0, 4).join(" · ")}{session.files.length > 4 ? ` · +${session.files.length - 4}` : ""}</div>
                           )}
                         </td>
-                        <td className="min-w-[200px] text-muted">{session.checked || "—"}</td>
+                        <td className="min-w-[200px] text-muted">
+                          {session.checked || "—"}
+                          {session.proposal && (
+                            <a href={session.proposal.mr_url} target="_blank" rel="noreferrer" className="mt-1.5 block text-[12.5px] text-blue">
+                              complété dans la merge request !{session.proposal.mr_iid}, à fusionner ↗
+                            </a>
+                          )}
+                        </td>
                         <td className="whitespace-nowrap">
                           {session.journal?.url ? (
                             <a href={session.journal.url} target="_blank" rel="noreferrer" className="title-link">

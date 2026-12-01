@@ -78,6 +78,11 @@ class State:
     token_scopes: list[str] = field(default_factory=lambda: ["api"])
     # Fichiers du dépôt servis par l'API (chemin → contenu) : le registre d'usage de l'IA.
     files: dict[str, str] = field(default_factory=dict)
+    # Autres branches (nom → fichiers), créées par les commits de l'API, et dernier commit de chaque fichier.
+    branches: dict[str, dict[str, str]] = field(default_factory=dict)
+    file_commits: dict[tuple[str, str], str] = field(default_factory=dict)
+    # Rôle du token du serveur dans le projet (30 : Developer, 20 : Reporter) ; `/_dev/token?role=` le change.
+    token_role: int = 30
 
     @property
     def project_url(self) -> str:
@@ -126,7 +131,7 @@ AI_LOG_PATH = "docs/ai/AI_LOG.md"
 
 
 def build_ai_log(now: datetime) -> str:
-    """Registre d'usage de l'IA d'exemple : dix sessions lisibles et deux lignes à corriger."""
+    """Registre d'exemple : dix sessions lisibles, dont deux à compléter, et deux lignes à corriger."""
 
     def day(days_ago: int) -> str:
         return (now - timedelta(days=days_ago)).date().isoformat()
@@ -182,8 +187,8 @@ def build_ai_log(now: datetime) -> str:
         ),
         (
             f"| {day(9)} | Arthur | Claude Code | N3 | `src/player.py`, `src/collisions.py` | Déplacements "
-            "du joueur et collisions avec les murs | Arthur a relu, simplifié la gestion des entrées et "
-            f"ajouté deux tests | {journal(9, 'deplacements')} |"
+            "du joueur et collisions avec les murs | Arthur a validé le plan. Relecture du contenu : à "
+            f"compléter par Arthur | {journal(9, 'deplacements')} |"
         ),
         (
             f"| {day(5)} | Eliott, Arthur | Claude Code | N2 | `src/ui/pause.py` | Co-écriture de l'écran de "
@@ -191,7 +196,7 @@ def build_ai_log(now: datetime) -> str:
         ),
         (
             f"| {day(2)} | Louis | Claude Code | N3 | `tools/export_blender.py` | Script d'export des "
-            "modèles Blender vers le format du jeu | Louis a testé sur trois modèles et corrigé les unités | "
+            "modèles Blender vers le format du jeu | À compléter par Louis | "
             f"{journal(2, 'export-blender')} |"
         ),
     ]
@@ -224,6 +229,8 @@ def build_state(base_url: str, now: datetime | None = None) -> State:
         "web_url": state.project_url,
         "created_at": ago(days=35),
         "last_activity_at": ago(hours=4),
+        # Comme GitLab : la fiche du projet dit le rôle du compte qui la demande (ici, le token du serveur).
+        "permissions": {"project_access": {"access_level": state.token_role}, "group_access": None},
     }
     state.labels = [
         {"id": 10 + index, "name": name, "color": color, "text_color": "#FFFFFF", "description": None}

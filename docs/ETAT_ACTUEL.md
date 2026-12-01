@@ -1,7 +1,8 @@
 # État actuel
 
 Dernière mise à jour : **1er décembre 2026** : les trois phases du cahier des charges et le mode d'emploi sont
-en ligne ; la création directe d'une tâche est écrite et reste à déployer.
+en ligne ; la création directe d'une tâche et la relecture du registre de l'IA depuis l'onglet « IA » sont
+écrites et restent à déployer. La seconde demande en plus un nouveau token du serveur, au rôle Developer.
 
 ## Où on en est
 
@@ -44,6 +45,23 @@ Ce qu'elle ajoute :
 - **Contrat** : `POST /api/tasks` (`TaskRequest`) et `POST /api/issues/{iid}/edit` (`EditRequest`). La saisie
   d'idée (`POST /api/ideas`) et le bot Discord ne changent pas.
 - Le mode d'emploi est mis à jour (touche `T`, « où va quoi ? »).
+
+**Compléter le registre de l'IA depuis l'onglet « IA » est écrit et poussé le 1er décembre 2026, pas encore
+déployé** (décision D-026, `docs/UX.md` §4.6). Demandé par Arthur : la colonne « Ce que l'humain a vérifié ou
+modifié » du registre du jeu se remplissait à la main, par une branche et une merge request.
+
+Ce que ça ajoute :
+
+- **Tuile « À compléter par toi »** dans l'onglet IA : les lignes du registre où la personne connectée est citée
+  et où la colonne attend encore son texte. Elle écrit, le serveur fait un commit à son nom sur une branche
+  `docs/registre-prenom-nom` et ouvre une merge request ; un autre membre la fusionne.
+- **Le serveur n'écrit jamais sur la branche principale**, ne modifie que le fichier du registre, qu'une cellule
+  par ligne, et seulement pour la personne concernée.
+- **Rôle du token** : il faut le rôle Developer. Le serveur lit son rôle dans la fiche du projet
+  (`capabilities.registry_write`) ; avec le token Reporter actuel, la tuile s'affiche grisée et dit pourquoi.
+  Les actions sur les tâches ne sont pas concernées.
+- **Contrat** : `POST /api/ai-log/complete` (`RegistryRequest`) ; `AiSession.pending` et `AiSession.proposal` ;
+  `Capabilities.registry_write` et `registry_reason`.
 
 **Le mode d'emploi (onglet « Guide ») est en ligne depuis le 1er décembre 2026**, déployé par Arthur. Demandé par
 Arthur : une page qui explique, avec des illustrations, comment marche l'ensemble (`docs/UX.md` §4.6 bis,
@@ -186,6 +204,24 @@ qui importe.
 Non vérifié : ces deux écritures sur le vrai GitLab. Poser un jalon à la création (`milestone_id`) et le retirer
 (`milestone_id: 0`) reposent sur la documentation de l'API de GitLab, pas sur un essai réel.
 
+### Relecture du registre de l'IA, sur le poste de développement (1er décembre 2026)
+
+| Vérification | Résultat |
+|---|---|
+| Tests Python (`make test`) | 517 passent (466 avant) : règles pures, rôle du token, action contre le GitLab simulé, route |
+| Style (`make lint`) et compilation de l'interface (`npm run build`) | passent |
+| Règles pures : seule la cellule visée change, le reste du fichier est rendu au caractère près (fins de ligne, indentation, barres verticales entre accents graves) ; l'en-tête et la ligne de séparation ne sont pas modifiables ; un texte qui casserait le tableau est refusé | passe |
+| Dans un navigateur, contre le faux GitLab : la tuile ne liste que mes lignes ; « à compléter » laissé tel quel et barre verticale refusés sans rien envoyer ; envoi, ligne marquée « proposé » avec sa merge request ; une seule ligne diffère entre la branche principale et la branche de relecture ; la merge request apparaît dans l'onglet Projet | passe |
+| Fusion par un autre membre (simulée) : le texte arrive dans le registre, la tuile disparaît, le tableau des sessions affiche le nouveau texte | passe |
+| Token au rôle Reporter : tuile grisée avec la raison ; une requête forcée est refusée (403) ; les actions sur les tâches restent permises | passe |
+| Deuxième ligne pendant qu'une merge request est ouverte : elle s'ajoute à la même ; vieille branche sans merge request : une branche numérotée est créée ; auteur refusé par GitLab : nouvel essai au nom du robot | passe (tests) |
+| Téléphone (390 px) | pas de débordement |
+
+Non vérifié : tout cela sur le vrai GitLab. Trois points reposent sur la documentation de son API et pas sur un
+essai : le commit avec un auteur différent du compte du token (`author_name`, `author_email` à l'adresse
+« noreply » du membre), le contrôle `last_commit_id`, et le droit pour un rôle Developer d'ouvrir la merge
+request. Si l'instance refuse l'auteur, le commit part au nom du robot et la merge request dit qui a écrit.
+
 ## Ce qui n'a pas pu être vérifié
 
 - **Le bot sur un vrai serveur Discord** : connexion, enregistrement des commandes, annonces dans `#tableau`,
@@ -292,6 +328,11 @@ Détail : `docs/DECISIONS.md`.
 - [x] Déployer le mode d'emploi (1er décembre, par Arthur).
 - [ ] **Déployer la création directe d'une tâche** : `git pull && docker compose up -d --build`, puis `T` sur le
       Tableau. Au premier essai réel, vérifier dans GitLab que la tâche a bien son jalon.
+- [ ] **Passer le token du serveur au rôle Developer**, pour la relecture du registre : dans le projet du jeu,
+      *Settings → Access tokens → Add new token*, rôle **Developer**, portée **`api`** ; le mettre dans
+      `GITLAB_TOKEN` du `.env` du serveur ; `docker compose up -d` ; puis révoquer l'ancien token. L'onglet IA
+      cesse alors d'afficher la tuile en grisé.
+- [ ] **Compléter le registre du jeu** : trois lignes du 1er décembre attendent Arthur (onglet IA).
 - [x] **Premières tâches du jeu importées** (1er décembre, par Arthur) : 20 tâches (7 pour la remise du CdST,
       1 pour sa validation, 12 pour la première soutenance), proposées par l'IA, acceptées par Arthur et importées
       par lui (*Work items → Actions → Import CSV*). Relues dans l'API : issues #5 à #24, toutes dans « À faire »

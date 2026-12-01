@@ -34,7 +34,7 @@ session si c'est la seule solution ; elles ne doivent jamais être répétées d
 | Élément | Où | Réglages |
 |---|---|---|
 | Sous-domaine | À choisir par Arthur | Le domaine personnel est probablement déjà géré par Cloudflare (il sert à d'autres projets) : à confirmer |
-| Token du projet | GitLab, projet `arthur.jeaugey/5-nights-at-epita` → *Settings → Access tokens* | Rôle **Reporter**, portée **`read_api`** uniquement, expiration au choix |
+| Token du projet | GitLab, projet `arthur.jeaugey/5-nights-at-epita` → *Settings → Access tokens* | Portée **`api`**, expiration au choix. Rôle **Developer** (ou **Reporter**, sans la relecture du registre de l'IA) |
 | Application OAuth | GitLab → avatar → *Edit profile → Applications → Add new application* | Redirect URI `https://<sous-domaine>/auth/callback` ; **Confidential** coché ; portée **`openid`** seule |
 | Tunnel Cloudflare | Cloudflare → *Zero Trust → Networks → Tunnels* | Voir l'étape 3 |
 | Webhook GitLab | Projet → *Settings → Webhooks* | Voir l'étape 7 |

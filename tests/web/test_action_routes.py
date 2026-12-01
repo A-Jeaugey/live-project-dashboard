@@ -18,6 +18,7 @@ ROUTES = [
     ("/api/ideas", {"text": "Une idée"}),
     ("/api/tasks", {"text": "Une tâche"}),
     ("/api/issues/12/edit", {"deadline": None}),
+    ("/api/ai-log/complete", {"line": 1, "expected": "À compléter", "text": "Relu."}),
     ("/api/setup", {"labels": True, "milestones": True}),
 ]
 
@@ -45,6 +46,8 @@ async def test_les_capacites_sont_dans_l_instantane(harness):
     assert snapshot["capabilities"] == {
         "write": True,
         "write_reason": None,
+        "registry_write": True,
+        "registry_reason": None,
         "bot": {"enabled": False, "connected": False, "guild": None, "linked": []},
     }
 
@@ -119,6 +122,8 @@ async def test_personne_inconnue(harness):
         ("/api/tasks", {"titre": "x"}),
         ("/api/tasks", {"text": "x", "column": "doing"}),
         ("/api/issues/12/edit", {"deadline": 3}),
+        ("/api/ai-log/complete", {"line": "un", "expected": "x", "text": "y"}),
+        ("/api/ai-log/complete", {"line": 1, "text": "y"}),
         ("/api/setup", {"labels": "peut-être"}),
     ],
 )
@@ -252,3 +257,33 @@ async def test_creer_une_tache_puis_changer_son_echeance(harness):
     assert harness.gitlab.writes[1] == ("PUT", f"/issues/{issue['iid']}", {"milestone_id": 0})
     snapshot = (await harness.http.get("/api/snapshot")).json()
     assert next(i for i in snapshot["issues"] if i["iid"] == issue["iid"])["milestone"] is None
+
+
+async def test_completer_le_registre_depuis_l_interface(harness):
+    row = "| 2026-11-20 | {who} | Claude Code | N3 | `game/a.py` | Squelette | À compléter | — |\n"
+    harness.gitlab.files["docs/ai/AI_LOG.md"] = row.format(who="Arthur") + row.format(who="Théo")
+    await harness.sync.full_refresh()
+    await harness.login()
+
+    body = {"line": 1, "expected": "À compléter", "text": "J'ai relu `a.py`."}
+    response = await harness.http.post("/api/ai-log/complete", json=body, headers=ORIGIN)
+    assert response.status_code == 200
+    first, second = response.json()["sessions"]
+    assert first["pending"] is True
+    assert first["proposal"] == {
+        "text": "J'ai relu `a.py`.",
+        "mr_iid": 1,
+        "mr_url": "https://gitlab.example/groupe/jeu/-/merge_requests/1",
+    }
+    assert second["proposal"] is None
+    # Ce que voit ensuite n'importe quel membre : la même chose, et la merge request dans l'instantané.
+    assert (await harness.http.get("/api/ai-log")).json()["sessions"][0]["proposal"]["mr_iid"] == 1
+    snapshot = (await harness.http.get("/api/snapshot")).json()
+    assert [mr["source_branch"] for mr in snapshot["merge_requests"]] == ["docs/registre-arthur-jeaugey"]
+
+    # La ligne d'un autre membre est refusée, sans écriture de plus.
+    writes = len(harness.gitlab.writes)
+    other = {"line": 2, "expected": "À compléter", "text": "Relu."}
+    refused = await harness.http.post("/api/ai-log/complete", json=other, headers=ORIGIN)
+    assert refused.status_code == 403 and refused.json()["code"] == "forbidden"
+    assert len(harness.gitlab.writes) == writes

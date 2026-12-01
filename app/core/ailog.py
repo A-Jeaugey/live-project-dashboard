@@ -46,36 +46,42 @@ def fold(text: str) -> str:
     return "".join(char for char in decomposed if not unicodedata.combining(char)).casefold()
 
 
+def _cell_spans(text: str) -> list[tuple[int, int]] | None:
+    """Positions (début, fin) des cellules d'une ligne de tableau sans espaces autour, ou None.
+
+    Une barre verticale échappée (`\\|`) ou placée entre accents graves ne sépare pas deux cellules.
+    """
+    if not text.startswith("|"):
+        return None
+    spans: list[tuple[int, int]] = []
+    in_code = False
+    start = index = 1  # après la barre d'ouverture
+    while index < len(text):
+        char = text[index]
+        if char == "\\" and index + 1 < len(text) and text[index + 1] == "|":
+            index += 2
+            continue
+        if char == "`":
+            in_code = not in_code
+        if char == "|" and not in_code:
+            spans.append((start, index))
+            start = index + 1
+        index += 1
+    if text[start:].strip():  # ligne sans barre de fermeture
+        spans.append((start, len(text)))
+    return spans
+
+
 def split_row(line: str) -> list[str] | None:
     """Cellules d'une ligne de tableau Markdown, ou None si la ligne n'en est pas une.
 
     Une barre verticale échappée (`\\|`) ou placée entre accents graves fait partie de la cellule.
     """
     text = line.strip()
-    if not text.startswith("|"):
+    spans = _cell_spans(text)
+    if spans is None:
         return None
-    cells: list[str] = []
-    current: list[str] = []
-    in_code = False
-    index = 1  # après la barre d'ouverture
-    while index < len(text):
-        char = text[index]
-        if char == "\\" and index + 1 < len(text) and text[index + 1] == "|":
-            current.append("|")
-            index += 2
-            continue
-        if char == "`":
-            in_code = not in_code
-        if char == "|" and not in_code:
-            cells.append("".join(current).strip())
-            current = []
-        else:
-            current.append(char)
-        index += 1
-    rest = "".join(current).strip()
-    if rest:  # ligne sans barre de fermeture
-        cells.append(rest)
-    return cells
+    return [text[start:end].replace("\\|", "|").strip() for start, end in spans]
 
 
 def _is_separator(cells: Sequence[str]) -> bool:
@@ -307,6 +313,131 @@ def parse_ai_log(
             else:
                 problems.append(parsed)
     return sessions, problems
+
+
+# --- Compléter « Ce que l'humain a vérifié ou modifié » ----------------------------------------------
+
+CHECKED_COLUMN = EXPECTED_COLUMNS.index("Ce que l'humain a vérifié ou modifié")
+# Début du nom des branches que l'outil crée pour proposer une modification du registre.
+REGISTRY_BRANCH_PREFIX = "docs/registre-"
+MAX_STATEMENT = 600
+_PENDING_MARK = "a completer"
+
+
+class RegistryError(ValueError):
+    """Modification du registre impossible telle que demandée ; le message est destiné à la personne."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
+def is_pending(checked: str) -> bool:
+    """La cellule attend encore la personne concernée : elle est vide, ou dit « à compléter »."""
+    text = fold(checked)
+    return not text or _PENDING_MARK in text
+
+
+def clean_statement(text: str) -> str:
+    """Ce qu'une personne déclare avoir vérifié, prêt à tenir dans une cellule du tableau.
+
+    Une seule ligne, sans barre verticale, avec des accents graves qui vont par deux : tout ce qui pourrait
+    casser le tableau est refusé plutôt que corrigé en silence.
+    """
+    cleaned = " ".join(text.split())
+    if not cleaned:
+        raise RegistryError("Le texte est vide.")
+    if len(cleaned) > MAX_STATEMENT:
+        raise RegistryError(f"Le texte dépasse {MAX_STATEMENT} caractères : le détail va dans le journal.")
+    if "|" in cleaned:
+        raise RegistryError("Pas de barre verticale « | » : elle casserait le tableau du registre.")
+    if cleaned.count("`") % 2:
+        raise RegistryError("Un accent grave « ` » n'est pas refermé.")
+    if is_pending(cleaned):
+        raise RegistryError("Le texte dit encore « à compléter » : remplace-le par ce que tu as vérifié.")
+    return cleaned
+
+
+def replace_checked(text: str, *, line: int, expected: str, statement: str) -> str:
+    """Le registre, avec la cellule « vérifié » de la ligne `line` remplacée par `statement`.
+
+    Tout le reste du fichier est rendu tel quel, au caractère près. `expected` est le contenu de la cellule
+    que la personne avait sous les yeux : s'il a changé entre-temps, rien n'est modifié.
+    """
+    lines = text.splitlines(keepends=True)
+    if not 1 <= line <= len(lines):
+        raise RegistryError("Cette ligne n'existe plus dans le registre : recharge la page.")
+    raw = lines[line - 1]
+    body = raw.rstrip("\r\n")
+    offset = len(body) - len(body.lstrip())
+    stripped = body.strip()
+    spans = _cell_spans(stripped)
+    if spans is None or len(spans) != len(EXPECTED_COLUMNS):
+        raise RegistryError("Cette ligne du registre n'a pas ses huit colonnes : corrige-la d'abord.")
+    cells = [stripped[a:b].strip() for a, b in spans]
+    if _is_header(cells) or _is_separator(cells):
+        raise RegistryError("Cette ligne est l'en-tête du tableau, pas une session du registre.")
+    start, end = spans[CHECKED_COLUMN]
+    current = stripped[start:end].replace("\\|", "|").strip()
+    if " ".join(current.split()) != " ".join(expected.split()):
+        raise RegistryError("Le registre a changé depuis l'affichage de la page : recharge-la.")
+    lines[line - 1] = body[: offset + start] + f" {statement} " + body[offset + end :] + raw[len(body) :]
+    return "".join(lines)
+
+
+def proposals_from(main: Sequence[AiSession], branch: Sequence[AiSession]) -> dict[int, str]:
+    """Ce qu'une branche propose pour la colonne « vérifié » : {ligne du registre principal: texte proposé}.
+
+    Une ligne de la branche correspond à une ligne du registre principal quand la date, les personnes et ce
+    que l'IA a fait sont identiques. Seules les cellules encore à compléter côté principal sont retenues.
+    """
+
+    def key(session: AiSession) -> tuple[object, ...]:
+        return (session.date, tuple(fold(h) for h in session.humans), session.did)
+
+    proposed = {key(session): session.checked for session in branch}
+    found: dict[int, str] = {}
+    for session in main:
+        text = proposed.get(key(session))
+        if text is None or text == session.checked:
+            continue
+        if is_pending(session.checked) and not is_pending(text):
+            found[session.line] = text
+    return found
+
+
+def registry_branch(username: str, attempt: int = 1) -> str:
+    """Branche où l'outil propose les relectures d'une personne : `docs/registre-prenom-nom`, puis `-2`…"""
+    slug = re.sub(r"[^a-z0-9]+", "-", fold(username)).strip("-") or "membre"
+    return f"{REGISTRY_BRANCH_PREFIX}{slug}" if attempt <= 1 else f"{REGISTRY_BRANCH_PREFIX}{slug}-{attempt}"
+
+
+def is_registry_branch(branch: str, username: str) -> bool:
+    """Vrai pour la branche de relecture de cette personne, numérotée ou non."""
+    base = registry_branch(username)
+    return branch == base or re.fullmatch(rf"{re.escape(base)}-\d+", branch) is not None
+
+
+def registry_title(first_name: str) -> str:
+    """Titre du commit et de la merge request. Pas de marqueur d'IA : le texte est écrit par la personne."""
+    return f"docs(ai): relecture du registre par {first_name}"
+
+
+def registry_commit_message(first_name: str, session: AiSession) -> str:
+    return (
+        f"{registry_title(first_name)}\n\n"
+        f"Colonne « {EXPECTED_COLUMNS[CHECKED_COLUMN]} », session du {session.date.isoformat()} "
+        f"(ligne {session.line} du registre). Texte saisi par la personne dans le tableau de bord."
+    )
+
+
+def registry_mr_description(username: str) -> str:
+    return (
+        f"Complète la colonne « {EXPECTED_COLUMNS[CHECKED_COLUMN]} » du registre d'usage de l'IA.\n\n"
+        f"Texte écrit par @{username} dans le tableau de bord, qui n'a fait que la mise en forme : une "
+        "branche, un commit, cette merge request. Aucune IA n'a rédigé ce contenu.\n\n"
+        "À relire et à fusionner par un autre membre."
+    )
 
 
 # --- Commits marqués --------------------------------------------------------------------------------

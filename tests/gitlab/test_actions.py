@@ -8,7 +8,7 @@ import logging
 import httpx
 import pytest
 
-from app.actions import FORBIDDEN_WRITE, ActionError, Actions
+from app.actions import FORBIDDEN_REPOSITORY, FORBIDDEN_WRITE, ActionError, Actions
 from app.core.planning import READ_ONLY_SCOPE
 from tests import factories
 
@@ -401,3 +401,185 @@ async def test_mise_en_place_refusee(actions, gitlab):
     with pytest.raises(ActionError) as error:
         await actions.setup(labels=True, milestones=False, actor=ME)
     assert error.value.code == "read_only"
+
+
+# --- registre d'usage de l'IA : compléter « ce que l'humain a vérifié » ---------------------------
+
+LOG = "docs/ai/AI_LOG.md"
+BRANCH = "docs/registre-arthur-jeaugey"
+PENDING = "Plan validé. Relecture du contenu : à compléter par Arthur"
+REGISTRY = (
+    "# Registre\n\n"
+    "| Date | Humain | IA / outil | Niveau | Fichiers ou assets | Ce que l'IA a fait "
+    "| Ce que l'humain a vérifié ou modifié | Journal |\n"
+    "|---|---|---|---|---|---|---|---|\n"
+    f"| 2026-11-20 | Arthur | Claude Code | N3 | `game/a.py` | Squelette | {PENDING} | — |\n"
+    "| 2026-11-21 | Théo | Claude Code | N3 | `game/b.py` | Menu | À compléter | — |\n"
+    "| 2026-11-22 | Arthur | Claude Code | N2 | `game/c.py` | Lampe | à compléter par Arthur | — |\n"
+    "| 2026-11-23 | Arthur | Claude Code | N1 | `game/d.py` | Conseil | Relu et testé | — |\n"
+)
+
+
+@pytest.fixture
+async def registry(actions, gitlab, sync):
+    gitlab.files[LOG] = REGISTRY
+    await sync.full_refresh()
+    return actions
+
+
+def session(ai_log, line):
+    return next(s for s in ai_log.sessions if s.line == line)
+
+
+async def test_le_registre_lu_dit_ce_qui_reste_a_completer(registry, sync):
+    assert sync.capabilities.registry_write is True
+    assert [(s.line, s.pending, s.proposal) for s in sync.ai_log.sessions] == [
+        (5, True, None),
+        (6, True, None),
+        (7, True, None),
+        (8, False, None),
+    ]
+
+
+async def test_completer_une_ligne_ouvre_une_merge_request(registry, gitlab, sync, caplog):
+    with caplog.at_level(logging.INFO, logger="app.actions"):
+        ai_log = await registry.complete_registry(
+            line=5, expected=PENDING, text="J'ai relu `a.py`\net lancé les tests.", actor=ME
+        )
+
+    (_, commit_path, commit), (_, mr_path, mr) = gitlab.writes
+    assert (commit_path, mr_path) == ("/repository/commits", "/merge_requests")
+    assert (commit["branch"], commit["start_branch"]) == (BRANCH, "main")
+    assert commit["commit_message"].startswith("docs(ai): relecture du registre par Arthur\n\n")
+    # Le commit est au nom de la personne, avec l'adresse « noreply » de son compte sur cette instance.
+    assert (commit["author_name"], commit["author_email"]) == (
+        "Arthur",
+        "1-arthur.jeaugey@users.noreply.gitlab.example",
+    )
+    (action,) = commit["actions"]
+    assert (action["action"], action["file_path"], action["last_commit_id"]) == (
+        "update",
+        LOG,
+        "commit-initial-main",
+    )
+    # Une seule ligne du fichier change, et seulement dans la branche : la principale n'est pas touchée.
+    assert gitlab.files[LOG] == REGISTRY
+    assert gitlab.branches[BRANCH][LOG] == action["content"]
+    assert action["content"] == REGISTRY.replace(PENDING, "J'ai relu `a.py` et lancé les tests.")
+
+    assert mr == {
+        "source_branch": BRANCH,
+        "target_branch": "main",
+        "title": "docs(ai): relecture du registre par Arthur",
+        "description": mr["description"],
+        "remove_source_branch": True,
+        "assignee_id": 1,
+    }
+    assert "@arthur.jeaugey" in mr["description"] and "[IA]" not in mr["description"]
+
+    proposed = session(ai_log, 5)
+    assert (proposed.checked, proposed.pending) == (PENDING, True)
+    assert proposed.proposal is not None
+    assert (proposed.proposal.text, proposed.proposal.mr_iid) == ("J'ai relu `a.py` et lancé les tests.", 1)
+    assert session(ai_log, 7).proposal is None
+    assert sync.ai_log == ai_log
+    assert [mr.iid for mr in sync.snapshot.merge_requests] == [1]
+    assert "arthur.jeaugey complète la ligne 5 du registre" in caplog.text
+
+
+async def test_une_deuxieme_ligne_s_ajoute_a_la_meme_merge_request(registry, gitlab):
+    await registry.complete_registry(line=5, expected=PENDING, text="Relu.", actor=ME)
+    gitlab.writes.clear()
+    ai_log = await registry.complete_registry(
+        line=7, expected="à compléter par Arthur", text="Testé en jeu.", actor=ME
+    )
+
+    ((method, path, commit),) = gitlab.writes
+    assert (method, path, commit["branch"]) == ("POST", "/repository/commits", BRANCH)
+    assert "start_branch" not in commit
+    # Le deuxième commit part de la branche : la première relecture y est toujours.
+    assert "| Relu. |" in gitlab.branches[BRANCH][LOG] and "| Testé en jeu. |" in gitlab.branches[BRANCH][LOG]
+    assert {line: session(ai_log, line).proposal.text for line in (5, 7)} == {5: "Relu.", 7: "Testé en jeu."}
+    assert len(gitlab.merge_requests) == 1
+
+
+async def test_apres_la_fusion_la_ligne_n_est_plus_a_completer(registry, gitlab, sync):
+    await registry.complete_registry(line=5, expected=PENDING, text="Relu.", actor=ME)
+    gitlab.merge(1)
+    await sync.full_refresh()
+    merged = session(sync.ai_log, 5)
+    assert (merged.checked, merged.pending, merged.proposal) == ("Relu.", False, None)
+    assert BRANCH not in gitlab.branches
+
+
+async def test_on_ne_complete_que_ses_propres_lignes(registry, gitlab):
+    with pytest.raises(ActionError) as error:
+        await registry.complete_registry(line=6, expected="À compléter", text="Relu.", actor=ME)
+    assert (error.value.code, error.value.status) == ("forbidden", 403)
+    assert "Théo" in error.value.detail
+    assert gitlab.writes == []
+
+
+@pytest.mark.parametrize(
+    ("line", "expected", "text", "reason"),
+    [
+        (5, "Un autre texte", "Relu.", "a changé"),
+        (5, PENDING, "relu | testé", "barre verticale"),
+        (5, PENDING, "  ", "vide"),
+        (5, PENDING, "à compléter plus tard", "à compléter"),
+        (3, "Ce que l'humain a vérifié ou modifié", "Relu.", "plus une session"),
+        (99, PENDING, "Relu.", "plus une session"),
+    ],
+)
+async def test_demande_refusee_sans_rien_ecrire(registry, gitlab, line, expected, text, reason):
+    with pytest.raises(ActionError) as error:
+        await registry.complete_registry(line=line, expected=expected, text=text, actor=ME)
+    assert error.value.code == "invalid" and reason in error.value.detail
+    assert gitlab.writes == []
+
+
+async def test_un_token_reporter_ne_propose_rien(registry, gitlab, sync):
+    gitlab.project = factories.project(20)
+    await sync.full_refresh()
+    assert sync.capabilities.registry_write is False
+    with pytest.raises(ActionError) as error:
+        await registry.complete_registry(line=5, expected=PENDING, text="Relu.", actor=ME)
+    assert error.value.code == "read_only" and "« Developer »" in error.value.detail
+    assert gitlab.writes == []
+    # Les actions sur les tâches, elles, restent permises.
+    assert sync.capabilities.write is True
+
+
+async def test_une_vieille_branche_sans_merge_request_n_est_pas_reutilisee(registry, gitlab):
+    gitlab.branches[BRANCH] = {LOG: "ancien contenu"}
+    await registry.complete_registry(line=5, expected=PENDING, text="Relu.", actor=ME)
+    assert gitlab.writes[0][2]["branch"] == f"{BRANCH}-2"
+    assert gitlab.writes[1][2]["source_branch"] == f"{BRANCH}-2"
+    assert gitlab.branches[BRANCH] == {LOG: "ancien contenu"}
+
+
+async def test_si_gitlab_refuse_l_auteur_le_commit_part_au_nom_du_robot(registry, gitlab):
+    gitlab.reject_other_authors = True
+    ai_log = await registry.complete_registry(line=5, expected=PENDING, text="Relu.", actor=ME)
+    first, second, mr = gitlab.writes
+    assert "author_email" in first[2] and "author_email" not in second[2]
+    assert second[2]["actions"] == first[2]["actions"]
+    assert mr[1] == "/merge_requests"
+    assert session(ai_log, 5).proposal is not None
+
+
+async def test_refus_du_depot_ne_desactive_pas_les_actions_des_taches(registry, gitlab, sync):
+    forbidden = httpx.Response(403, json={"message": "403 Forbidden"})
+    gitlab.write_overrides["/repository/commits"] = forbidden
+    with pytest.raises(ActionError) as error:
+        await registry.complete_registry(line=5, expected=PENDING, text="Relu.", actor=ME)
+    assert (error.value.code, error.value.detail) == ("read_only", FORBIDDEN_REPOSITORY)
+    assert sync.capabilities.write is True
+    assert gitlab.merge_requests == {}
+
+
+async def test_registre_absent_du_depot(actions, gitlab):
+    with pytest.raises(ActionError) as error:
+        await actions.complete_registry(line=5, expected=PENDING, text="Relu.", actor=ME)
+    assert error.value.code == "not_found"
+    assert gitlab.writes == []

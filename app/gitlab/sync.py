@@ -15,11 +15,21 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.config import ProjectConfig
-from app.core.ailog import EXPECTED_COLUMNS, blob_url, marked_commits, parse_ai_log
+from app.core.ailog import (
+    EXPECTED_COLUMNS,
+    REGISTRY_BRANCH_PREFIX,
+    blob_url,
+    is_pending,
+    marked_commits,
+    parse_ai_log,
+    proposals_from,
+)
 from app.core.calendar import deadline_keys_by_milestone
 from app.core.models import (
     NO_BOT_REASON,
     AiLog,
+    AiProposal,
+    AiSession,
     AutomationItem,
     Automations,
     BotStatus,
@@ -31,7 +41,7 @@ from app.core.models import (
     StreamEvent,
     SyncStatus,
 )
-from app.core.planning import assess_token
+from app.core.planning import assess_registry_access, assess_token
 from app.core.reminders import upcoming
 from app.core.snapshot import (
     RawState,
@@ -135,7 +145,16 @@ class Synchronizer:
 
     @property
     def capabilities(self) -> Capabilities:
-        return Capabilities(write=self._write, write_reason=self._write_reason, bot=self._bot)
+        registry, registry_reason = assess_registry_access(
+            self.raw.project, can_write=self._write, write_reason=self._write_reason
+        )
+        return Capabilities(
+            write=self._write,
+            write_reason=self._write_reason,
+            registry_write=registry,
+            registry_reason=registry_reason,
+            bot=self._bot,
+        )
 
     @property
     def ai_log(self) -> AiLog:
@@ -344,6 +363,7 @@ class Synchronizer:
                 else ([], [])
             )
             marked = marked_commits(commits, marker, raw.members, project_web_url=project.web_url)
+            sessions = await self._with_proposals(sessions, raw, path=path, ref=ref, web_url=project.web_url)
         except asyncio.CancelledError:
             raise
         except GitLabError as exc:
@@ -367,6 +387,42 @@ class Synchronizer:
             commit_marker=marker,
             expected_columns=list(EXPECTED_COLUMNS),
         )
+
+    async def _with_proposals(
+        self, sessions: list[AiSession], raw: RawState, *, path: str, ref: str, web_url: str
+    ) -> list[AiSession]:
+        """Marque les lignes à compléter, et celles qu'une merge request ouverte propose déjà de compléter.
+
+        Les merge requests regardées sont celles que l'outil ouvre lui-même (branche `docs/registre-…`).
+        """
+        proposals: dict[int, AiProposal] = {}
+        for iid in sorted(raw.merge_requests):
+            mr = raw.merge_requests[iid]
+            branch = str(mr.get("source_branch") or "")
+            if not branch.startswith(REGISTRY_BRANCH_PREFIX):
+                continue
+            text = await self.client.file_raw(path, branch)
+            if text is None:
+                continue
+            proposed, _ = parse_ai_log(
+                text, members=self.config.members, log_path=path, project_web_url=web_url, ref=ref
+            )
+            mr_url = str(mr.get("web_url") or f"{web_url}/-/merge_requests/{iid}")
+            for line, statement in proposals_from(sessions, proposed).items():
+                proposals[line] = AiProposal(text=statement, mr_iid=iid, mr_url=mr_url)
+        return [
+            session.model_copy(
+                update={"pending": is_pending(session.checked), "proposal": proposals.get(session.line)}
+            )
+            for session in sessions
+        ]
+
+    async def refresh_registry(self) -> AiLog:
+        """Après une écriture dans le dépôt : relit les merge requests ouvertes, puis le registre."""
+        async with self._lock:
+            await self._guarded(self._incremental)
+            await self._refresh_ai_log(self.raw)
+            return self._ai_log
 
     async def _check_token(self) -> None:
         """Les droits du token, relus à chaque relecture complète. Ne lève jamais."""

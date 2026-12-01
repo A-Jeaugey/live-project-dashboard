@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import logging
 from datetime import datetime
 from typing import Any
@@ -257,6 +258,29 @@ class GitLabClient:
                 return None
             raise
         return response.text
+
+    async def file(self, path: str, ref: str) -> dict[str, Any] | None:
+        """Un fichier du dépôt : `content` (son texte) et `last_commit_id`. None s'il n'existe pas."""
+        data = await self._get_or_none(
+            f"{self._project}/repository/files/{quote(path, safe='')}", {"ref": ref}
+        )
+        if data is None:
+            return None
+        try:
+            content = base64.b64decode(str(data.get("content") or "")).decode("utf-8")
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise GitLabError("GitLab a renvoyé un fichier illisible") from exc
+        return {"content": content, "last_commit_id": data.get("last_commit_id")}
+
+    async def branch(self, name: str) -> dict[str, Any] | None:
+        return await self._get_or_none(f"{self._project}/repository/branches/{quote(name, safe='')}")
+
+    async def create_commit(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Un commit fait par l'API : branche (créée depuis `start_branch` si besoin), message, actions."""
+        return await self._send("POST", f"{self._project}/repository/commits", payload)
+
+    async def create_merge_request(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._send("POST", f"{self._project}/merge_requests", payload)
 
 
 def _describe_status(status: int) -> str:

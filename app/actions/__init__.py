@@ -9,11 +9,23 @@ from __future__ import annotations
 import asyncio
 import logging
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from app.config import ProjectConfig
 from app.core.activity import is_bot
+from app.core.ailog import (
+    RegistryError,
+    clean_statement,
+    is_registry_branch,
+    parse_ai_log,
+    registry_branch,
+    registry_commit_message,
+    registry_mr_description,
+    registry_title,
+    replace_checked,
+)
 from app.core.columns import normalize_label
-from app.core.models import ActionErrorCode, ActionResult, ColumnKey, SetupFailure, SetupResult
+from app.core.models import ActionErrorCode, ActionResult, AiLog, ColumnKey, SetupFailure, SetupResult
 from app.core.planning import (
     KEEP,
     Keep,
@@ -52,6 +64,13 @@ FORBIDDEN_WRITE = (
     "GitLab a refusé l'écriture (403) : le token du serveur n'a pas les droits suffisants "
     "(rôle Reporter et portée « api » nécessaires)."
 )
+
+
+FORBIDDEN_REPOSITORY = (
+    "GitLab a refusé d'écrire dans le dépôt (403) : le token du serveur doit avoir le rôle « Developer » "
+    "pour créer une branche et une merge request."
+)
+MAX_REGISTRY_BRANCHES = 20
 
 
 class ActionError(Exception):
@@ -322,6 +341,137 @@ class Actions:
             log.info("Écriture GitLab : %s modifie #%s (%s)", actor, iid, ", ".join(sorted(payload)))
             return await self._result(iid, updated if isinstance(updated, dict) else None)
 
+    # --- registre d'usage de l'IA -----------------------------------------------------------------
+
+    async def _repository(self, work: Any, what: str) -> Any:
+        """Comme `_gitlab`, pour le dépôt : un refus ne désactive pas les actions des tâches."""
+        try:
+            return await work
+        except GitLabError as exc:
+            if exc.status == 401:
+                await self.sync.mark_read_only(FORBIDDEN_WRITE)
+                raise ActionError("read_only", FORBIDDEN_WRITE) from exc
+            if exc.status == 403:
+                raise ActionError("read_only", FORBIDDEN_REPOSITORY) from exc
+            if exc.status == 404:
+                raise ActionError("not_found", f"{what} : introuvable dans GitLab.") from exc
+            raise ActionError("gitlab", f"{what} : {exc}") from exc
+
+    def _commit_author(self, username: str) -> dict[str, str]:
+        """Nom et adresse « noreply » de la personne dans GitLab, pour que le commit soit à son nom."""
+        member = next((m for m in self.sync.raw.members if m.get("username") == username), None)
+        host = urlsplit(self.sync.snapshot.project.web_url).hostname
+        if member is None or member.get("id") is None or not host:
+            return {}
+        return {
+            "author_name": str(member.get("name") or username),
+            "author_email": f"{int(member['id'])}-{username}@users.noreply.{host}",
+        }
+
+    async def _free_registry_branch(self, username: str) -> str:
+        for attempt in range(1, MAX_REGISTRY_BRANCHES + 1):
+            name = registry_branch(username, attempt)
+            if await self._repository(self.sync.client.branch(name), "Branche") is None:
+                return name
+        raise ActionError(
+            "gitlab",
+            "Trop d'anciennes branches de relecture dans le dépôt du jeu : supprime celles déjà fusionnées.",
+        )
+
+    async def complete_registry(self, *, line: int, expected: str, text: str, actor: str) -> AiLog:
+        """Propose le texte d'une personne pour la colonne « vérifié » d'une de ses lignes du registre.
+
+        Jamais d'écriture sur la branche principale : un commit sur une branche de relecture, et une merge
+        request qu'un autre membre fusionnera. Si la personne a déjà une merge request de relecture ouverte,
+        le commit s'y ajoute.
+        """
+        self._require_write()
+        capabilities = self.sync.capabilities
+        if not capabilities.registry_write:
+            raise ActionError("read_only", capabilities.registry_reason or FORBIDDEN_REPOSITORY)
+        try:
+            statement = clean_statement(text)
+        except RegistryError as exc:
+            raise ActionError("invalid", exc.detail) from exc
+
+        project = self.sync.snapshot.project
+        ref, path = project.default_branch, self.config.ai_log.path
+        first_name = self.first_name(actor)
+
+        async with self._lock:
+            opened = await self._repository(self.sync.client.merge_requests(), "Merge requests")
+            existing = next(
+                (mr for mr in opened if is_registry_branch(str(mr.get("source_branch") or ""), actor)), None
+            )
+            branch = str(existing["source_branch"]) if existing else None
+
+            file = await self._repository(self.sync.client.file(path, branch or ref), "Registre")
+            if file is None:
+                raise ActionError("not_found", f"Le registre « {path} » n'existe pas dans le dépôt du jeu.")
+            sessions, _ = parse_ai_log(
+                file["content"],
+                members=self.config.members,
+                log_path=path,
+                project_web_url=project.web_url,
+                ref=ref,
+            )
+            session = next((s for s in sessions if s.line == line), None)
+            if session is None:
+                raise ActionError("invalid", "Cette ligne n'est plus une session du registre : recharge.")
+            if actor not in session.members:
+                people = ", ".join(session.humans)
+                raise ActionError(
+                    "forbidden", f"Cette ligne concerne {people} : seule la personne concernée la complète."
+                )
+            try:
+                content = replace_checked(file["content"], line=line, expected=expected, statement=statement)
+            except RegistryError as exc:
+                raise ActionError("invalid", exc.detail) from exc
+
+            action: dict[str, Any] = {"action": "update", "file_path": path, "content": content}
+            if file.get("last_commit_id"):
+                action["last_commit_id"] = file["last_commit_id"]
+            commit: dict[str, Any] = {
+                "branch": branch or await self._free_registry_branch(actor),
+                "commit_message": registry_commit_message(first_name, session),
+                "actions": [action],
+            }
+            if branch is None:
+                commit["start_branch"] = ref
+            author = self._commit_author(actor)
+            try:
+                await self.sync.client.create_commit({**commit, **author})
+            except GitLabError as exc:
+                # Une règle de l'instance peut refuser un auteur qui n'est pas le compte du token : le commit
+                # est alors fait au nom du robot, et la merge request dit qui a écrit le texte.
+                if not author or exc.status not in (400, 403, 422):
+                    await self._repository(_raise(exc), "Commit du registre")
+                log.warning("Commit au nom de %s refusé (%s) : nouvel essai au nom du robot", actor, exc)
+                await self._repository(self.sync.client.create_commit(commit), "Commit du registre")
+
+            if existing is None:
+                fields: dict[str, Any] = {
+                    "source_branch": commit["branch"],
+                    "target_branch": ref,
+                    "title": registry_title(first_name),
+                    "description": registry_mr_description(actor),
+                    "remove_source_branch": True,
+                }
+                member_id = self._user_ids().get(actor)
+                if member_id is not None:
+                    fields["assignee_id"] = member_id
+                existing = await self._repository(
+                    self.sync.client.create_merge_request(fields), "Merge request du registre"
+                )
+            log.info(
+                "Écriture GitLab : %s complète la ligne %s du registre (branche %s, merge request !%s)",
+                actor,
+                line,
+                commit["branch"],
+                existing.get("iid"),
+            )
+        return await self.sync.refresh_registry()
+
     async def setup(self, *, labels: bool, milestones: bool, actor: str) -> SetupResult:
         """Crée dans GitLab les labels et les jalons qui manquent."""
         self._require_write()
@@ -380,6 +530,11 @@ class Actions:
                 failed=failed,
                 version=version,
             )
+
+
+async def _raise(exc: GitLabError) -> None:
+    """Relève une erreur de GitLab à travers `_repository`, pour la traduire comme les autres."""
+    raise exc
 
 
 def _already_exists(exc: GitLabError) -> bool:

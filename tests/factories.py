@@ -98,13 +98,15 @@ def label(name: str, color: str = "#123456") -> dict[str, Any]:
     return {"id": abs(hash(name)) % 10_000, "name": name, "color": color}
 
 
-def project() -> dict[str, Any]:
+def project(access_level: int = 30) -> dict[str, Any]:
+    """La fiche du projet, avec le rôle du compte qui la demande (30 : Developer, 20 : Reporter)."""
     return {
         "id": 42,
         "name": "jeu",
         "path_with_namespace": "groupe/jeu",
         "web_url": PROJECT_URL,
         "default_branch": "main",
+        "permissions": {"project_access": {"access_level": access_level}, "group_access": None},
     }
 
 

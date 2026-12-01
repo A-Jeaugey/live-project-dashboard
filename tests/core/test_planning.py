@@ -14,6 +14,7 @@ from app.core.planning import (
     READ_ONLY_SCOPE,
     MovePlan,
     PlanningError,
+    assess_registry_access,
     assess_token,
     clean_done_when,
     current_column,
@@ -431,3 +432,38 @@ def test_domaine_et_echeance_en_une_seule_ecriture():
         "milestone_id": 7,
     }
     assert edit(["Idée"], 7, domain=KEEP, new_milestone_id=KEEP) == {}
+
+
+# --- rôle du token dans le projet --------------------------------------------------------------------
+
+
+def test_un_token_developer_peut_proposer_dans_le_depot():
+    assert assess_registry_access(factories.project(30), can_write=True, write_reason=None) == (True, None)
+    assert assess_registry_access(factories.project(50), can_write=True, write_reason=None) == (True, None)
+
+
+def test_un_token_reporter_ne_peut_pas():
+    allowed, reason = assess_registry_access(factories.project(20), can_write=True, write_reason=None)
+    assert allowed is False
+    assert reason is not None and "« Reporter »" in reason and "« Developer »" in reason
+
+
+def test_le_role_peut_venir_du_groupe():
+    project = {"permissions": {"project_access": None, "group_access": {"access_level": 40}}}
+    assert assess_registry_access(project, can_write=True, write_reason=None) == (True, None)
+
+
+def test_sans_ecriture_par_l_api_la_raison_est_celle_du_token():
+    assert assess_registry_access(factories.project(30), can_write=False, write_reason="Lecture seule") == (
+        False,
+        "Lecture seule",
+    )
+
+
+NO_ACCESS = {"permissions": {"project_access": None, "group_access": None}}
+
+
+@pytest.mark.parametrize("project", [None, {}, NO_ACCESS])
+def test_role_illisible(project):
+    allowed, reason = assess_registry_access(project, can_write=True, write_reason=None)
+    assert allowed is False and reason is not None and "n'a pas pu être lu" in reason

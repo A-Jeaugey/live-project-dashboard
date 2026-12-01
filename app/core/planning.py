@@ -407,3 +407,37 @@ def assess_token(info: Mapping[str, Any] | None) -> tuple[bool, str | None]:
     if "api" not in scopes:
         return False, READ_ONLY_SCOPE
     return True, None
+
+
+# --- Rôle du token dans le projet ---------------------------------------------------------------------
+
+DEVELOPER_LEVEL = 30
+ROLE_NAMES = {10: "Guest", 15: "Planner", 20: "Reporter", 30: "Developer", 40: "Maintainer", 50: "Owner"}
+
+
+def assess_registry_access(
+    project: Mapping[str, Any] | None, *, can_write: bool, write_reason: str | None
+) -> tuple[bool, str | None]:
+    """Le serveur peut-il créer une branche et une merge request dans le dépôt ? (oui ou non, raison).
+
+    Il faut pouvoir écrire par l'API (`can_write`) et avoir au moins le rôle Developer dans le projet. Le rôle
+    est lu dans la fiche du projet, que GitLab renvoie avec les droits du compte qui la demande.
+    """
+    if not can_write:
+        return False, write_reason or "Le token du serveur ne peut pas écrire dans GitLab."
+    permissions = (project or {}).get("permissions") or {}
+    levels = [
+        int(access["access_level"])
+        for access in (permissions.get("project_access"), permissions.get("group_access"))
+        if isinstance(access, Mapping) and access.get("access_level") is not None
+    ]
+    if not levels:
+        return False, "Le rôle du token du serveur dans le projet n'a pas pu être lu."
+    level = max(levels)
+    if level >= DEVELOPER_LEVEL:
+        return True, None
+    role = ROLE_NAMES.get(level, str(level))
+    return False, (
+        f"Le token du serveur a le rôle « {role} ». Il faut le rôle « Developer » pour créer une branche "
+        "et une merge request dans le dépôt du jeu."
+    )

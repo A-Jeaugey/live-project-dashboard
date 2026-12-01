@@ -12,10 +12,12 @@ from app.actions import ActionError, Actions
 from app.core.models import ActionError as ActionErrorBody
 from app.core.models import (
     ActionResult,
+    AiLog,
     EditRequest,
     IdeaRequest,
     LeaveRequest,
     MoveRequest,
+    RegistryRequest,
     SetupRequest,
     SetupResult,
     TaskRequest,
@@ -74,6 +76,13 @@ async def edit(iid: int, body: EditRequest, request: Request, user: User) -> Act
         actor=str(user["username"]),
         domain=body.domain if "domain" in sent else KEEP,
         deadline=body.deadline if "deadline" in sent else KEEP,
+    )
+
+
+@router.post("/ai-log/complete")
+async def complete_registry(body: RegistryRequest, request: Request, user: User) -> AiLog:
+    return await _actions(request).complete_registry(
+        line=body.line, expected=body.expected, text=body.text, actor=str(user["username"])
     )
 
 

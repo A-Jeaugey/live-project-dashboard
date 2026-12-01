@@ -298,6 +298,8 @@ async def test_le_registre_d_usage_de_l_ia_est_servi_aux_membres(harness):
             "did": "Écrit",
             "checked": "Relu",
             "journal": None,
+            "pending": False,
+            "proposal": None,
         }
     ]
 

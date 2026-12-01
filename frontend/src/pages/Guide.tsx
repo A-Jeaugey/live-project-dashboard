@@ -777,8 +777,12 @@ export function Guide() {
               <div className="chiptile">
                 <h3>Tu relis, et tu l'écris</h3>
                 <p className="mt-2 text-[13px] leading-snug text-muted">
-                  La colonne « Ce que l'humain a vérifié ou modifié » du registre se remplit par toi, honnêtement. Et le commit
-                  porte <code>[IA]</code> à la fin de son titre.
+                  La colonne « Ce que l'humain a vérifié ou modifié » du registre se remplit par toi, honnêtement : l'onglet{" "}
+                  <Link to="/ia" className="link">
+                    IA
+                  </Link>{" "}
+                  liste tes lignes en attente et ouvre la merge request pour toi. Et le commit de l'IA porte{" "}
+                  <code>[IA]</code> à la fin de son titre.
                 </p>
               </div>
               <div className="chiptile">

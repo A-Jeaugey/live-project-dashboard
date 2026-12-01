@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from datetime import datetime, timedelta
@@ -62,6 +63,12 @@ class FakeGitLab:
         self.commits: list[dict[str, Any]] = []
         # Fichiers du dépôt : chemin → contenu (le registre d'usage de l'IA, par exemple).
         self.files: dict[str, str] = {}
+        # Autres branches : nom → fichiers. Une branche est créée par un commit qui donne `start_branch`.
+        self.branches: dict[str, dict[str, str]] = {}
+        # Dernier commit de chaque fichier, par branche : pour refuser une modification d'une vieille version.
+        self.file_commits: dict[tuple[str, str], str] = {}
+        # Comme une règle de poussée de GitLab : refuser un commit dont l'auteur n'est pas le compte du token.
+        self.reject_other_authors = False
         self.tags: list[dict[str, Any]] = []
         self.events: list[dict[str, Any]] = []
         # Le token du serveur, tel que le décrit GET /personal_access_tokens/self.
@@ -95,6 +102,24 @@ class FakeGitLab:
 
     def reset_calls(self) -> None:
         self.log.clear()
+
+    # --- dépôt ----------------------------------------------------------------------------------
+
+    def tree(self, ref: str) -> dict[str, str] | None:
+        """Les fichiers d'une branche, ou None si elle n'existe pas."""
+        return self.files if ref == self.project["default_branch"] else self.branches.get(ref)
+
+    def last_commit_of(self, ref: str, path: str) -> str:
+        return self.file_commits.get((ref, path), f"commit-initial-{ref}")
+
+    def merge(self, iid: int) -> None:
+        """Fusionne une merge request : ses fichiers arrivent sur la branche principale."""
+        mr = self.merge_requests.pop(iid)
+        main = self.project["default_branch"]
+        for path, content in self.branches.pop(mr["source_branch"]).items():
+            if self.files.get(path) != content:
+                self.files[path] = content
+                self.file_commits[(main, path)] = f"fusion-{iid}"
 
     # --- câblage --------------------------------------------------------------------------------
 
@@ -178,12 +203,37 @@ class FakeGitLab:
             return self.commits[start : start + per_page]
 
         def raw_file(request: httpx.Request, file: str):
-            content = self.files.get(unquote(file))
+            tree = self.tree(request.url.params.get("ref", self.project["default_branch"]))
+            content = (tree or {}).get(unquote(file))
             return not_found if content is None else httpx.Response(200, text=content)
+
+        def file_with_identity(request: httpx.Request, file: str):
+            ref = request.url.params.get("ref", self.project["default_branch"])
+            path = unquote(file)
+            content = (self.tree(ref) or {}).get(path)
+            if content is None:
+                return not_found
+            return {
+                "file_path": path,
+                "ref": ref,
+                "encoding": "base64",
+                "content": base64.b64encode(content.encode()).decode(),
+                "last_commit_id": self.last_commit_of(ref, path),
+            }
+
+        def one_branch(request: httpx.Request, name: str):
+            name = unquote(name)
+            return {"name": name} if self.tree(name) is not None else not_found
 
         route.get(f"{API}/repository/commits").mock(side_effect=self._json(commits))
         route.get(url__regex=rf"^{re.escape(API)}/repository/files/(?P<file>[^/?]+)/raw(\?.*)?$").mock(
             side_effect=self._json(raw_file)
+        )
+        route.get(url__regex=rf"^{re.escape(API)}/repository/files/(?P<file>[^/?]+)(\?.*)?$").mock(
+            side_effect=self._json(file_with_identity)
+        )
+        route.get(url__regex=rf"^{re.escape(API)}/repository/branches/(?P<name>[^/?]+)$").mock(
+            side_effect=self._json(one_branch)
         )
         route.get(url__regex=rf"^{re.escape(API)}/repository/commits/(?P<sha>[0-9a-f]+)$").mock(
             side_effect=self._json(commit)
@@ -244,6 +294,48 @@ class FakeGitLab:
             self.issues[iid] = created
             return httpx.Response(201, json=created)
 
+        def create_commit(request: httpx.Request):
+            body = record(request)
+            if self.reject_other_authors and "author_email" in body:
+                return httpx.Response(400, json={"message": "Author's email does not match the committer"})
+            branch = body["branch"]
+            if self.tree(branch) is None:
+                start = self.tree(body.get("start_branch", ""))
+                if start is None:
+                    message = "You can only create or edit files when you are on a branch"
+                    return httpx.Response(400, json={"message": message})
+                self.branches[branch] = dict(start)
+                # Une branche neuve hérite de l'histoire de celle dont elle part.
+                for path in start:
+                    self.file_commits[(branch, path)] = self.last_commit_of(body["start_branch"], path)
+            elif branch == self.project["default_branch"]:
+                return httpx.Response(403, json={"message": "You are not allowed to push into this branch"})
+            tree = self.tree(branch)
+            sha = f"commit-{len(self.writes)}"
+            for action in body["actions"]:
+                path = action["file_path"]
+                known = action.get("last_commit_id")
+                if known is not None and known != self.last_commit_of(branch, path):
+                    message = "You are attempting to update a file that has changed since you started."
+                    return httpx.Response(400, json={"message": message})
+                tree[path] = action["content"]
+                self.file_commits[(branch, path)] = sha
+            return httpx.Response(201, json={"id": sha, "author_name": body.get("author_name", "serveur")})
+
+        def create_merge_request(request: httpx.Request):
+            body = record(request)
+            iid = max(self.merge_requests, default=0) + 1
+            created = factories.merge_request(
+                iid,
+                author="arthur.jeaugey",
+                created_hours_ago=0,
+                title=body["title"],
+                source_branch=body["source_branch"],
+                description=body.get("description", ""),
+            )
+            self.merge_requests[iid] = created
+            return httpx.Response(201, json=created)
+
         def create_label(request: httpx.Request):
             body = record(request)
             if any(label["name"] == body["name"] for label in self.labels):
@@ -269,6 +361,8 @@ class FakeGitLab:
         route.post(f"{API}/issues").mock(side_effect=self._json(create_issue))
         route.post(f"{API}/labels").mock(side_effect=self._json(create_label))
         route.post(f"{API}/milestones").mock(side_effect=self._json(create_milestone))
+        route.post(f"{API}/repository/commits").mock(side_effect=self._json(create_commit))
+        route.post(f"{API}/merge_requests").mock(side_effect=self._json(create_merge_request))
 
 
 @pytest.fixture

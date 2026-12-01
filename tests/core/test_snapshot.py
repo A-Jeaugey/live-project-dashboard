@@ -401,6 +401,8 @@ def test_l_instantane_se_serialise_selon_le_contrat():
     assert data["capabilities"] == {
         "write": False,
         "write_reason": "Vérification des droits du token en cours",
+        "registry_write": False,
+        "registry_reason": "Vérification des droits du token en cours",
         "bot": {"enabled": False, "connected": False, "guild": None, "linked": []},
     }
     assert data["deadlines"][1]["week_of"] == "2026-12-07"

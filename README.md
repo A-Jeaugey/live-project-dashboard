@@ -99,8 +99,9 @@ Les tests n'appellent jamais le vrai GitLab : ses réponses sont simulées.
 
 Prérequis : Docker, un domaine géré par Cloudflare, le rôle Maintainer ou Owner sur le projet du jeu.
 
-1. **Token du projet.** Dans le projet du jeu : *Settings → Access tokens*. Rôle **Reporter**, portée
-   **`read_api`** (elle passera à `api` en phase 2), expiration au choix.
+1. **Token du projet.** Dans le projet du jeu : *Settings → Access tokens*. Portée **`api`**, expiration au
+   choix. Rôle **Developer** pour tout avoir ; avec **Reporter**, tout marche sauf la relecture du registre de
+   l'IA depuis l'onglet « IA », qui demande de créer une branche et une merge request.
 2. **Application OAuth**, pour la connexion des membres. Avatar → *Edit profile → Applications → Add new
    application*. Redirect URI : `https://<sous-domaine>/auth/callback`. Cocher *Confidential*, et la seule portée
    `openid`.

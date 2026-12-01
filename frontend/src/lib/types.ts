@@ -28,7 +28,11 @@
  *
  * Transparence IA (phase 3). Lu dans le dépôt du jeu, gardé en mémoire, relu à chaque relecture complète et à
  * chaque poussée de code. Session exigée.
- *   GET  /api/ai-log        -> AiLog
+ *   GET  /api/ai-log           -> AiLog
+ *   POST /api/ai-log/complete  body RegistryRequest -> AiLog   (proposer ce qu'on a vérifié pour une de ses
+ *                                                               lignes : le serveur fait un commit sur une branche
+ *                                                               de relecture et ouvre une merge request ; il
+ *                                                               n'écrit jamais sur la branche principale)
  *
  * Dates : chaînes ISO 8601 avec fuseau. Jours (`week_of`, `target_date`) : AAAA-MM-JJ.
  */
@@ -284,6 +288,13 @@ export interface Capabilities {
   write: boolean;
   /** Pourquoi l'écriture est impossible, en français ; null si elle est possible. */
   write_reason: string | null;
+  /**
+   * Le serveur peut-il proposer une modification du registre de l'IA (une branche et une merge request dans le
+   * dépôt du jeu) ? Il lui faut la portée `api` et au moins le rôle Developer dans le projet.
+   */
+  registry_write: boolean;
+  /** Pourquoi il ne le peut pas, en français ; null s'il le peut. */
+  registry_reason: string | null;
   bot: {
     /** Un jeton de bot est configuré. */
     enabled: boolean;
@@ -346,6 +357,26 @@ export interface AiSession {
   checked: string;
   /** Lien vers le journal de la session ; l'adresse est absolue (page du fichier dans GitLab) ou nulle. */
   journal: { label: string; url: string | null } | null;
+  /** La colonne « vérifié » attend encore la personne : elle est vide, ou dit « à compléter ». */
+  pending: boolean;
+  /** Ce qu'une merge request encore ouverte propose pour cette colonne ; null s'il n'y en a pas. */
+  proposal: AiProposal | null;
+}
+
+export interface AiProposal {
+  text: string;
+  mr_iid: number;
+  mr_url: string;
+}
+
+/** Ce qu'une personne déclare avoir vérifié, pour une ligne du registre où elle est citée. */
+export interface RegistryRequest {
+  /** Numéro de la ligne dans le fichier (`AiSession.line`). */
+  line: number;
+  /** Le contenu de la colonne tel qu'il était affiché : s'il a changé entre-temps, rien n'est écrit. */
+  expected: string;
+  /** Une seule ligne, sans « | », 600 caractères au plus. */
+  text: string;
 }
 
 export interface AiLogProblem {

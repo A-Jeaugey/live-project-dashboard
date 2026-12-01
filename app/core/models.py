@@ -277,6 +277,9 @@ class BotStatus(BaseModel):
 class Capabilities(BaseModel):
     write: bool
     write_reason: str | None
+    # Proposer une modification du registre de l'IA : une branche et une merge request dans le dépôt du jeu.
+    registry_write: bool = False
+    registry_reason: str | None = None
     bot: BotStatus
 
 
@@ -285,6 +288,8 @@ def unknown_capabilities() -> Capabilities:
     return Capabilities(
         write=False,
         write_reason="Vérification des droits du token en cours",
+        registry_write=False,
+        registry_reason="Vérification des droits du token en cours",
         bot=BotStatus(enabled=False, connected=False, guild=None, linked=[]),
     )
 
@@ -327,6 +332,14 @@ class AiJournal(BaseModel):
     url: str | None
 
 
+class AiProposal(BaseModel):
+    """Texte proposé pour la colonne « vérifié », dans une merge request encore ouverte."""
+
+    text: str
+    mr_iid: int
+    mr_url: str
+
+
 class AiSession(BaseModel):
     line: int
     date: date
@@ -339,6 +352,8 @@ class AiSession(BaseModel):
     did: str
     checked: str
     journal: AiJournal | None
+    pending: bool = False
+    proposal: AiProposal | None = None
 
 
 class AiLogProblem(BaseModel):
@@ -420,6 +435,12 @@ class TaskRequest(BaseModel):
     column: Literal["idea", "todo"] = "todo"
     deadline: str | None = None
     done_when: str | None = None
+
+
+class RegistryRequest(BaseModel):
+    line: int
+    expected: str
+    text: str
 
 
 class EditRequest(BaseModel):

@@ -135,7 +135,8 @@ Tel que construit (phase 2) :
   secondes de retard), envoie l'écriture, puis demande au synchroniseur de relire l'issue. Les écritures passent
   une par une : deux « Je prends » simultanés ne s'écrasent pas, le second s'ajoute au premier.
 - **Routes** (`app/web/actions.py`) : `POST /api/issues/{iid}/take`, `/api/issues/{iid}/leave`,
-  `/api/issues/{iid}/move`, `/api/issues/{iid}/edit`, `/api/ideas`, `/api/tasks`, `/api/setup`. Session exigée, origine vérifiée. Erreurs au format `{detail, code}` ; codes et statuts dans
+  `/api/issues/{iid}/move`, `/api/issues/{iid}/edit`, `/api/ideas`, `/api/tasks`, `/api/ai-log/complete`,
+  `/api/setup`. Session exigée, origine vérifiée. Erreurs au format `{detail, code}` ; codes et statuts dans
   `frontend/src/lib/types.ts`.
 - **Droits du token** : lus au démarrage et à chaque relecture complète (`GET /personal_access_tokens/self`).
   Sans la portée `api`, ou après un refus 403 de GitLab, `capabilities.write` passe à faux dans l'instantané :
@@ -228,9 +229,13 @@ l'école. Le risque est disproportionné pour un outil interne hébergé à la m
 
 ### 5.4 Token GitLab du serveur
 
-- **Project access token**, rôle **Reporter**. Portée **`read_api`** tant que l'outil ne fait que lire
-  (phase 1), puis **`api`** à partir de la phase 2 : c'est le minimum qui permette de créer ou modifier issues,
-  labels et jalons.
+- **Project access token**, portée **`api`** : c'est le minimum qui permette de créer ou modifier issues,
+  labels et jalons (`read_api` : lecture seule). Rôle **Reporter** pour les tâches ; rôle **Developer** pour
+  proposer une relecture du registre de l'IA (décision D-026), ce qui demande de créer une branche et une merge
+  request. Le serveur lit son rôle dans la fiche du projet et n'affiche que ce qu'il peut faire.
+- **Ce que le rôle Developer permet, et ce que le code s'interdit** : le token peut alors pousser sur toute
+  branche non protégée du dépôt du jeu. Le code, lui, ne modifie qu'un fichier (le registre), qu'une cellule par
+  ligne, sur une branche `docs/registre-…`, et jamais la branche principale, que GitLab protège de toute façon.
 - Le webhook du projet est créé une fois à la main par un Owner : le token n'a pas besoin du rôle Maintainer.
 - Expiration : obligatoire (un an au maximum par défaut dans GitLab ; la limite propre à l'instance n'a pas été
   vérifiée). Un rappel de renouvellement sera affiché avant l'échéance.

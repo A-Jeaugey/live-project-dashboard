@@ -4,12 +4,25 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from app.core.ailog import (
     EXPECTED_COLUMNS,
+    MAX_STATEMENT,
     ROOT_MODULE,
+    RegistryError,
+    clean_statement,
+    is_pending,
+    is_registry_branch,
     marked_commits,
     parse_ai_log,
     parse_files,
+    proposals_from,
+    registry_branch,
+    registry_commit_message,
+    registry_mr_description,
+    registry_title,
+    replace_checked,
     resolve_link,
     split_row,
 )
@@ -244,3 +257,126 @@ def test_les_commits_marques_sont_filtres_et_tries():
     assert [(c.sha[0], c.author) for c in found] == [("d", "arthur.jeaugey"), ("c", None), ("b", "theo.wu")]
     assert found[0].web_url == f"{WEB}/-/commit/{'d' * 40}"
     assert marked_commits(commits, "", members) == []
+
+
+# --- compléter la colonne « vérifié » ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("cell", "expected"),
+    [
+        ("", True),
+        ("À compléter", True),
+        ("Plan validé. Relecture du contenu : à compléter par Arthur", True),
+        ("A COMPLETER après relecture", True),
+        ("Relu et testé", False),
+        ("Arthur a complété le plan", False),
+    ],
+)
+def test_une_cellule_attend_ou_non_la_personne(cell, expected):
+    assert is_pending(cell) is expected
+
+
+def test_la_declaration_est_remise_sur_une_ligne():
+    assert clean_statement("  J'ai relu `loader.py`\n et lancé   les tests. ") == (
+        "J'ai relu `loader.py` et lancé les tests."
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("   ", "vide"),
+        ("x" * (MAX_STATEMENT + 1), "dépasse"),
+        ("relu | testé", "barre verticale"),
+        ("relu `loader.py", "accent grave"),
+        ("Relecture : à compléter par Arthur", "à compléter"),
+    ],
+)
+def test_une_declaration_qui_casserait_le_tableau_est_refusee(text, reason):
+    with pytest.raises(RegistryError) as error:
+        clean_statement(text)
+    assert reason in error.value.detail
+
+
+REGISTRY = (
+    "# Registre\n\n"
+    + HEADER
+    + row(checked="Plan validé. Relecture du contenu : à compléter par Arthur", journal="—")
+    + row(day="2026-11-21", human="Théo", did="Menu `a|b`", checked="À compléter", journal="—")
+    + "\nTexte après le tableau.\n"
+)
+
+
+def test_seule_la_cellule_visee_change():
+    updated = replace_checked(
+        REGISTRY,
+        line=5,
+        expected="Plan validé. Relecture du contenu : à compléter par Arthur",
+        statement="J'ai relu `loader.py` et lancé les tests.",
+    )
+    before, after = REGISTRY.splitlines(keepends=True), updated.splitlines(keepends=True)
+    assert [i for i, (a, b) in enumerate(zip(before, after, strict=True), start=1) if a != b] == [5]
+    assert split_row(after[4])[6] == "J'ai relu `loader.py` et lancé les tests."
+    # Les autres cellules de la ligne sont rendues au caractère près.
+    assert split_row(after[4])[:6] == split_row(before[4])[:6]
+    assert split_row(after[4])[7] == "—"
+    sessions, problems = parse_ai_log(updated)
+    assert problems == [] and len(sessions) == 2
+
+
+def test_une_barre_verticale_entre_accents_graves_ne_decale_pas_les_colonnes():
+    updated = replace_checked(REGISTRY, line=6, expected="À compléter", statement="Relu.")
+    cells = split_row(updated.splitlines()[5])
+    assert (cells[5], cells[6], cells[7]) == ("Menu `a|b`", "Relu.", "—")
+
+
+def test_les_fins_de_ligne_et_l_indentation_sont_gardees():
+    first = "| a | b | c | d | e | f | à compléter | h |\r\n"
+    text = first + "  | 1 | 2 | 3 | 4 | 5 | 6 | à compléter | 8 |\r\n"
+    updated = replace_checked(text, line=2, expected="à  compléter", statement="Relu.")
+    assert updated == first + "  | 1 | 2 | 3 | 4 | 5 | 6 | Relu. | 8 |\r\n"
+
+
+@pytest.mark.parametrize(
+    ("line", "expected", "reason"),
+    [
+        (5, "Autre chose", "a changé"),
+        (99, "À compléter", "n'existe plus"),
+        (1, "À compléter", "huit colonnes"),
+        (4, "---", "en-tête"),
+        (3, "Ce que l'humain a vérifié ou modifié", "en-tête"),
+    ],
+)
+def test_le_remplacement_est_refuse_si_la_ligne_n_est_plus_la_meme(line, expected, reason):
+    with pytest.raises(RegistryError) as error:
+        replace_checked(REGISTRY, line=line, expected=expected, statement="Relu.")
+    assert reason in error.value.detail
+
+
+def test_ce_qu_une_branche_propose():
+    main, _ = parse_ai_log(REGISTRY)
+    proposed = replace_checked(REGISTRY, line=6, expected="À compléter", statement="Relu par Théo.")
+    branch, _ = parse_ai_log(proposed)
+    assert proposals_from(main, branch) == {6: "Relu par Théo."}
+    assert proposals_from(main, main) == {}
+    # Une ligne déjà complète côté principal n'est jamais « proposée », même si la branche la change.
+    assert proposals_from(branch, main) == {}
+
+
+def test_noms_et_textes_de_la_proposition():
+    assert registry_branch("arthur.jeaugey") == "docs/registre-arthur-jeaugey"
+    assert registry_branch("Théo.Wu", 3) == "docs/registre-theo-wu-3"
+    assert is_registry_branch("docs/registre-arthur-jeaugey", "arthur.jeaugey")
+    assert is_registry_branch("docs/registre-arthur-jeaugey-2", "arthur.jeaugey")
+    assert not is_registry_branch("docs/registre-arthur-jeaugey-bis", "arthur.jeaugey")
+    assert not is_registry_branch("docs/registre-theo-wu", "arthur.jeaugey")
+
+    session = parse_ai_log(REGISTRY)[0][0]
+    assert registry_title("Arthur") == "docs(ai): relecture du registre par Arthur"
+    message = registry_commit_message("Arthur", session)
+    assert message.startswith("docs(ai): relecture du registre par Arthur\n\n")
+    assert "session du 2026-11-20 (ligne 5 du registre)" in message
+    # Le texte vient d'une personne : ni le commit ni la merge request ne portent le marqueur d'IA.
+    assert "[IA]" not in message and "[IA]" not in registry_mr_description("arthur.jeaugey")
+    assert "@arthur.jeaugey" in registry_mr_description("arthur.jeaugey")

@@ -54,6 +54,8 @@ export function ModelProvider({ snap: received, me, children }: { snap: Snapshot
         capabilities: {
           write: false,
           write_reason: "Le serveur ne gère pas encore les actions.",
+          registry_write: false,
+          registry_reason: "Le serveur ne gère pas encore les actions.",
           bot: { enabled: false, connected: false, guild: null, linked: [] },
         },
       };

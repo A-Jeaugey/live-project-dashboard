@@ -224,7 +224,8 @@ Ouvert depuis « Point hebdo → » (accueil, tuile Équipe) et depuis le tablea
 Onglet **IA**. Vue destinée au jury : sobre, lisible en projection, sans rien d'interactif à comprendre.
 
 - Source : `docs/ai/AI_LOG.md` du repo du jeu et commits dont le titre contient `[IA]`. La page affiche le fichier
-  tel qu'il est ; l'outil ne le modifie jamais.
+  tel qu'il est sur la branche principale. L'outil n'y écrit jamais directement : il peut seulement proposer,
+  dans une merge request, ce qu'une personne déclare avoir vérifié (voir « À compléter par toi » ci-dessous).
 - En tête : le nombre de sessions consignées, la période couverte, le nombre de personnes et de commits marqués.
 - Répartition des sessions **par niveau** (N1 à N4, dans cet ordre), **par personne**, **par dossier** (premier
   dossier des fichiers cités, les six premiers puis « Autres dossiers ») et **dans le temps** (par semaine). Une
@@ -236,6 +237,15 @@ Onglet **IA**. Vue destinée au jury : sobre, lisible en projection, sans rien d
 - Si le fichier n'existe pas encore : l'écran l'indique et rappelle le format attendu (les huit colonnes, les
   quatre niveaux).
 - Le détail d'une échéance (écran Échéances) rappelle l'usage de l'IA sur la période, avec un lien vers cette vue.
+- **À compléter par toi** *(ajout demandé, décision D-026)* : une tuile visible seulement par un membre qui a des
+  lignes où la colonne « Ce que l'humain a vérifié ou modifié » est vide ou dit encore « à compléter ». Pour
+  chacune : la date, ce que l'IA a fait, les fichiers, le journal, et un champ prérempli avec le texte actuel.
+  « Envoyer en relecture » ne touche pas à la branche principale : le serveur fait un commit au nom de la
+  personne sur une branche `docs/registre-prenom-nom` et ouvre une merge request, qu'un autre membre fusionne.
+  Tant qu'elle est ouverte, la ligne est marquée « proposé » avec un lien ; une deuxième ligne complétée entre-temps
+  s'ajoute à la même merge request. On ne complète que ses propres lignes. Le texte tient sur une ligne, sans
+  barre verticale, en 600 caractères au plus. Si le token du serveur n'a pas le rôle Developer, la tuile
+  s'affiche quand même, grisée, avec la raison.
 
 Graphiques : une seule série par graphique, donc une seule couleur et pas de légende ; les valeurs sont écrites
 en clair à côté des barres ; une infobulle (survol ou clavier) ajoute la part du total. Le tableau des sessions

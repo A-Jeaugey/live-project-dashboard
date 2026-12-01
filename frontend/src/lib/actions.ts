@@ -6,12 +6,15 @@ import type {
   ActionError,
   ActionErrorCode,
   ActionResult,
+  AiLog,
+  AiSession,
   ColumnKey,
   EditRequest,
   IdeaRequest,
   Issue,
   LeaveRequest,
   MoveRequest,
+  RegistryRequest,
   SetupRequest,
   SetupResult,
   Snapshot,
@@ -297,3 +300,45 @@ export function useActions() {
 
   return { canWrite, readOnlyReason, busy, move, take, leave, createIdea, createTask, edit, setup };
 }
+
+/**
+ * Compléter « ce que l'humain a vérifié » dans le registre d'usage de l'IA. Le serveur ne touche jamais à la
+ * branche principale : il propose le texte dans une merge request, qu'un autre membre fusionne.
+ */
+export function useRegistry() {
+  const qc = useQueryClient();
+  const notify = useNotify();
+  const m = useModel();
+  const [sending, setSending] = useState<number | null>(null);
+
+  const canWrite = m.snap.capabilities?.registry_write ?? false;
+  const reason = m.snap.capabilities?.registry_reason ?? "Le serveur ne peut pas modifier le registre.";
+
+  /** Renvoie null si la proposition est partie, sinon le message à afficher près du champ. */
+  const complete = async (session: AiSession, text: string): Promise<string | null> => {
+    if (!canWrite) return reason;
+    const body: RegistryRequest = { line: session.line, expected: session.checked, text };
+    setSending(session.line);
+    try {
+      const log = await post<AiLog>("/api/ai-log/complete", body);
+      qc.setQueryData(["ai-log"], log);
+      // La merge request qui vient d'être ouverte apparaît dans les relectures.
+      void qc.invalidateQueries({ queryKey: ["snapshot"] });
+      const proposal = log.sessions.find((s) => s.line === session.line)?.proposal;
+      notify(
+        proposal
+          ? `Proposé dans la merge request !${proposal.mr_iid}. Il reste à la faire fusionner par un autre membre.`
+          : "Proposition envoyée.",
+        "ok",
+      );
+      return null;
+    } catch (error) {
+      return error instanceof ActionFailure ? error.message : "L'envoi a échoué.";
+    } finally {
+      setSending(null);
+    }
+  };
+
+  return { canWrite, reason, sending, complete };
+}
+
