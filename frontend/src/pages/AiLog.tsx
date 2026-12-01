@@ -70,6 +70,8 @@ function Format({ log }: { log: AiLogData }) {
 }
 
 const MAX_STATEMENT = 600;
+/** « À compléter », « à compléter par Arthur. » : une mention d'attente, sans rien d'autre autour. */
+const PLACEHOLDER_ONLY = /^[àa] compl[ée]ter(\s+par\s+[^.]*)?\.?$/i;
 
 /** Ce qui empêche d'envoyer le texte tel quel, ou null. Le serveur refait les mêmes contrôles. */
 function statementProblem(text: string): string | null {
@@ -84,7 +86,9 @@ function statementProblem(text: string): string | null {
 /** Une ligne du registre que la personne connectée doit encore compléter, avec son champ de saisie. */
 function PendingRow({ session }: { session: AiSession }) {
   const registry = useRegistry();
-  const [text, setText] = useState(session.checked);
+  // Une cellule qui dit seulement « à compléter » n'a rien à reprendre : le champ démarre vide.
+  const prefilled = PLACEHOLDER_ONLY.test(session.checked.trim()) ? "" : session.checked;
+  const [text, setText] = useState(prefilled);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const sending = registry.sending === session.line;
@@ -111,6 +115,12 @@ function PendingRow({ session }: { session: AiSession }) {
       </div>
       <p className="mt-2 text-[13.5px]">{session.did}</p>
       {session.files.length > 0 && <p className="mono mt-1.5 break-words text-faint">{session.files.join(" · ")}</p>}
+      {session.observed && (
+        <div className="mt-3 rounded-xl bg-tile px-3.5 py-3 text-[13.5px]">
+          <div className="text-[12.5px] font-medium text-muted">Ce que l'IA a constaté · écrit par l'IA</div>
+          <p className="mt-1 text-muted">{session.observed}</p>
+        </div>
+      )}
 
       {session.proposal ? (
         <div className="mt-3 rounded-xl bg-tile px-3.5 py-3 text-[13.5px]">
@@ -132,9 +142,9 @@ function PendingRow({ session }: { session: AiSession }) {
           }}
         >
           <label htmlFor={field} className="text-[12.5px] font-medium text-muted">
-            Ce que tu as vérifié ou modifié
+            Ce que tu as vérifié ou modifié · écrit par toi
           </label>
-          {session.checked && (
+          {prefilled && (
             <p id={`${field}-origine`} className="mt-1 text-[12.5px] text-faint">
               Le champ reprend ce qui est déjà noté dans le registre depuis la fin de la session. Garde ce qui est vrai,
               corrige le reste, et remplace « à compléter » par ce que tu as fait toi-même.
@@ -147,7 +157,8 @@ function PendingRow({ session }: { session: AiSession }) {
             maxLength={MAX_STATEMENT + 200}
             disabled={!registry.canWrite || sending}
             aria-invalid={touched && problem !== null}
-            aria-describedby={session.checked ? `${field}-origine ${field}-aide` : `${field}-aide`}
+            aria-describedby={prefilled ? `${field}-origine ${field}-aide` : `${field}-aide`}
+            placeholder="J'ai relu…, j'ai lancé…, j'ai modifié… Pas relu : …"
             onChange={(event) => {
               setText(event.target.value);
               setError(null);
@@ -227,6 +238,8 @@ export function AiLog() {
   const log = query.data;
   const sessions = [...log.sessions].sort((a, b) => b.date.localeCompare(a.date) || b.line - a.line);
   const total = sessions.length;
+  // L'ancien format du registre n'a pas la colonne « Ce que l'IA a constaté ».
+  const hasObserved = sessions.some((session) => session.observed !== "");
 
   const byLevel: BarRow[] = LEVELS.map((level) => ({
     key: level.key,
@@ -388,7 +401,7 @@ export function AiLog() {
               </>
             ) : (
               <div className="-mx-1 overflow-x-auto px-1">
-                <table className="table min-w-[880px]">
+                <table className={`table ${hasObserved ? "min-w-[1080px]" : "min-w-[880px]"}`}>
                   <thead>
                     <tr>
                       <th scope="col">Date</th>
@@ -396,6 +409,7 @@ export function AiLog() {
                       <th scope="col">Outil</th>
                       <th scope="col">Niveau</th>
                       <th scope="col">Ce que l'IA a fait</th>
+                      {hasObserved && <th scope="col">Ce que l'IA a constaté</th>}
                       <th scope="col">Ce que l'humain a vérifié ou modifié</th>
                       <th scope="col">Journal</th>
                     </tr>
@@ -417,6 +431,7 @@ export function AiLog() {
                             <div className="mono mt-1.5 text-faint">{session.files.slice(0, 4).join(" · ")}{session.files.length > 4 ? ` · +${session.files.length - 4}` : ""}</div>
                           )}
                         </td>
+                        {hasObserved && <td className="min-w-[190px] text-muted">{session.observed || "—"}</td>}
                         <td className="min-w-[200px] text-muted">
                           {session.checked || "—"}
                           {session.proposal && (

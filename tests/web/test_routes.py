@@ -270,7 +270,7 @@ async def test_le_registre_d_usage_de_l_ia_est_servi_aux_membres(harness):
     data = (await harness.http.get("/api/ai-log")).json()
     assert data["status"] == "missing" and data["web_url"] is None
     assert (data["path"], data["ref"], data["commit_marker"]) == ("docs/ai/AI_LOG.md", "main", "[IA]")
-    assert data["expected_columns"][0] == "Date" and len(data["expected_columns"]) == 8
+    assert data["expected_columns"][0] == "Date" and len(data["expected_columns"]) == 9
     assert set(data) == {
         "status", "path", "ref", "web_url", "fetched_at", "sessions", "problems", "commits",
         "commit_marker", "expected_columns",
@@ -296,6 +296,7 @@ async def test_le_registre_d_usage_de_l_ia_est_servi_aux_membres(harness):
             "files": ["src/a.py"],
             "modules": ["src"],
             "did": "Écrit",
+            "observed": "",
             "checked": "Relu",
             "journal": None,
             "pending": False,

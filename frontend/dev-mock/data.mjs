@@ -330,6 +330,11 @@ export function buildAiLog({ empty = false, now = Date.now() } = {}) {
     [3, ["Théo"], "Claude Code", "N2", ["src/ia/patrouille.py"], "Co-écriture du retour à la patrouille", "Machine à états simplifiée"],
     [1, ["Samuel"], "Claude Code", "N3", ["src/outils/export_plan.py"], "Script d'export du plan de l'étage", "Relu, chemins rendus configurables"],
   ];
+  // Ce que l'IA a constaté, pour les deux sessions qu'Arthur doit encore compléter.
+  const OBSERVED = {
+    22: "Louis a réécrit le correctif ; Arthur a demandé un essai de plus avec la porte du fond.",
+    9: "Arthur a validé le plan et fait corriger deux intitulés.",
+  };
   const usernames = { Arthur: "arthur.jeaugey", Théo: "theo.wu", Samuel: "samuel.mopty", Louis: "louis.landanger", Eliott: "eliott.damagnez" };
   const sessions = rows.map(([back, humans, tool, level, files, did, checked], index) => ({
     line: 8 + index,
@@ -341,9 +346,10 @@ export function buildAiLog({ empty = false, now = Date.now() } = {}) {
     files,
     modules: [...new Set(files.map((f) => f.split("/")[0]))],
     did,
-    checked,
+    observed: OBSERVED[back] ?? "",
+    checked: OBSERVED[back] ? "À compléter" : checked,
     journal: { label: `${day(back)}-session`, url: `${base}/-/blob/main/docs/ai/journal/${day(back)}-session.md` },
-    pending: /à compléter/i.test(checked),
+    pending: Boolean(OBSERVED[back]),
     // Une des deux lignes à compléter est déjà proposée dans une merge request ouverte.
     proposal:
       back === 22

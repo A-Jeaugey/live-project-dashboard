@@ -140,64 +140,141 @@ def build_ai_log(now: datetime) -> str:
         name = f"{day(days_ago)}-{subject}"
         return f"[{name}](journal/{name}.md)"
 
+    def row(days_ago: int, *cells: str) -> str:
+        """Une ligne à neuf colonnes : la date, puis qui, outil, niveau, fichiers, fait par l'IA, constaté par
+        l'IA, écrit par la personne, journal."""
+        assert len(cells) == 8, cells
+        return f"| {day(days_ago)} | " + " | ".join(cells) + " |"
+
     rows = [
-        (
-            f"| {day(40)} | Arthur | Claude Code | N1 | `docs/CDST.md` | Relecture du plan du cahier des "
-            "charges, suggestions de formulation | Arthur a gardé deux suggestions sur cinq et réécrit le "
-            f"reste | {journal(40, 'plan-cdst')} |"
+        row(
+            40,
+            "Arthur",
+            "Claude Code",
+            "N1",
+            "`docs/CDST.md`",
+            "Relecture du plan du cahier des charges, suggestions de formulation",
+            "Arthur a demandé une relecture, pas une réécriture",
+            "J'ai gardé deux suggestions sur cinq et réécrit le reste",
+            journal(40, "plan-cdst"),
         ),
-        (
-            f"| {day(33)} | Louis | Claude Code | N3 | `src/scene.py`, `src/main.py` | Prototype de la scène "
-            "Panda3D : fenêtre, caméra, sol | Louis a relu, renommé les fonctions et corrigé la caméra | "
-            f"{journal(33, 'prototype-scene')} |"
+        row(
+            33,
+            "Louis",
+            "Claude Code",
+            "N3",
+            "`src/scene.py`, `src/main.py`",
+            "Prototype de la scène Panda3D : fenêtre, caméra, sol",
+            "Louis a demandé de corriger la caméra deux fois",
+            "J'ai relu, renommé les fonctions et corrigé la caméra",
+            journal(33, "prototype-scene"),
         ),
-        (
-            f"| {day(30)} | Samuel | Meshy | N4 | `assets/models/chaise.glb` | Génération d'un modèle de "
-            "chaise de salle de classe | Samuel a refait la topologie dans Blender et repeint les textures | "
-            f"{journal(30, 'chaise')} |"
+        row(
+            30,
+            "Samuel",
+            "Meshy",
+            "N4",
+            "`assets/models/chaise.glb`",
+            "Génération d'un modèle de chaise de salle de classe",
+            "—",
+            "J'ai refait la topologie dans Blender et repeint les textures",
+            journal(30, "chaise"),
         ),
-        (
-            f"| {day(26)} | Théo | GitHub Copilot | N2 | `src/ai/grille.py` | Complétions pendant l'écriture "
-            "de la grille de navigation | Théo a écrit la structure et les tests lui-même | — |"
+        row(
+            26,
+            "Théo",
+            "GitHub Copilot",
+            "N2",
+            "`src/ai/grille.py`",
+            "Complétions pendant l'écriture de la grille de navigation",
+            "—",
+            "J'ai écrit la structure et les tests moi-même",
+            "—",
         ),
-        (
-            f"| {day(21)} | Théo et Louis | Claude Code | N3 | `src/ai/poursuite.py`, "
-            "`tests/test_poursuite.py` | Recherche de chemin sur la grille des couloirs, tests unitaires | "
-            "Théo a réécrit l'heuristique ; Louis a relu la merge request | "
-            f"{journal(21, 'ia-de-poursuite')} |"
+        row(
+            21,
+            "Théo et Louis",
+            "Claude Code",
+            "N3",
+            "`src/ai/poursuite.py`, `tests/test_poursuite.py`",
+            "Recherche de chemin sur la grille des couloirs, tests unitaires",
+            "Théo a refusé la première heuristique",
+            "Théo a réécrit l'heuristique ; Louis a relu la merge request",
+            journal(21, "ia-de-poursuite"),
         ),
         # Ligne à corriger : il manque la colonne « Journal ».
         (
             f"| {day(18)} | Eliott | ChatGPT | N1 | `src/ui/menu.py` | Explication de l'API DirectGUI de "
-            "Panda3D | Eliott a écrit le menu lui-même |"
+            "Panda3D | — | J'ai écrit le menu moi-même |"
         ),
-        (
-            f"| {day(16)} | Eliott | ChatGPT | N1 | `src/ui/menu.py` | Pistes pour organiser les écrans du "
-            f"menu | Eliott a gardé l'idée d'une pile d'écrans | {journal(16, 'menu')} |"
+        row(
+            16,
+            "Eliott",
+            "ChatGPT",
+            "N1",
+            "`src/ui/menu.py`",
+            "Pistes pour organiser les écrans du menu",
+            "—",
+            "J'ai gardé l'idée d'une pile d'écrans",
+            journal(16, "menu"),
         ),
-        (
-            f"| {day(12)} | Samuel | Suno | N4 | `assets/sons/ambiance_couloir.ogg` | Génération d'une "
-            "boucle d'ambiance | Samuel a coupé, bouclé et égalisé le son dans Audacity | "
-            f"{journal(12, 'ambiance')} |"
+        row(
+            12,
+            "Samuel",
+            "Suno",
+            "N4",
+            "`assets/sons/ambiance_couloir.ogg`",
+            "Génération d'une boucle d'ambiance",
+            "—",
+            "J'ai coupé, bouclé et égalisé le son dans Audacity",
+            journal(12, "ambiance"),
         ),
         # Ligne à corriger : le niveau N5 n'existe pas.
-        (
-            f"| {day(10)} | Théo | Claude Code | N5 | `src/ai/patrouille.py` | Retour à la patrouille quand "
-            f"le joueur est perdu | Théo a relu | {journal(10, 'patrouille')} |"
+        row(
+            10,
+            "Théo",
+            "Claude Code",
+            "N5",
+            "`src/ai/patrouille.py`",
+            "Retour à la patrouille quand le joueur est perdu",
+            "—",
+            "J'ai relu",
+            journal(10, "patrouille"),
         ),
-        (
-            f"| {day(9)} | Arthur | Claude Code | N3 | `src/player.py`, `src/collisions.py` | Déplacements "
-            "du joueur et collisions avec les murs | Arthur a validé le plan. Relecture du contenu : à "
-            f"compléter par Arthur | {journal(9, 'deplacements')} |"
+        # À compléter par Arthur : l'IA a noté ce qu'elle a vu, la colonne de la personne attend son texte.
+        row(
+            9,
+            "Arthur",
+            "Claude Code",
+            "N3",
+            "`src/player.py`, `src/collisions.py`",
+            "Déplacements du joueur et collisions avec les murs",
+            "Arthur a validé le plan et signalé qu'on traversait encore une porte",
+            "À compléter",
+            journal(9, "deplacements"),
         ),
-        (
-            f"| {day(5)} | Eliott, Arthur | Claude Code | N2 | `src/ui/pause.py` | Co-écriture de l'écran de "
-            f"pause | Eliott a écrit la logique, Arthur a relu | {journal(5, 'ecran-de-pause')} |"
+        row(
+            5,
+            "Eliott, Arthur",
+            "Claude Code",
+            "N2",
+            "`src/ui/pause.py`",
+            "Co-écriture de l'écran de pause",
+            "Eliott a dicté la logique, Arthur a demandé un test de plus",
+            "Eliott a écrit la logique, Arthur a relu",
+            journal(5, "ecran-de-pause"),
         ),
-        (
-            f"| {day(2)} | Louis | Claude Code | N3 | `tools/export_blender.py` | Script d'export des "
-            "modèles Blender vers le format du jeu | À compléter par Louis | "
-            f"{journal(2, 'export-blender')} |"
+        # À compléter par Louis : invisible dans la tuile d'un autre membre.
+        row(
+            2,
+            "Louis",
+            "Claude Code",
+            "N3",
+            "`tools/export_blender.py`",
+            "Script d'export des modèles Blender vers le format du jeu",
+            "Louis a essayé le script sur trois modèles pendant la session",
+            "À compléter",
+            journal(2, "export-blender"),
         ),
     ]
     header = (
@@ -206,8 +283,8 @@ def build_ai_log(now: datetime) -> str:
         "Niveaux : **N1** conseil · **N2** co-écriture · **N3** génération relue · "
         "**N4** génération d'asset.\n\n"
         "| Date | Humain | IA / outil | Niveau | Fichiers ou assets | Ce que l'IA a fait "
-        "| Ce que l'humain a vérifié ou modifié | Journal |\n"
-        "|---|---|---|---|---|---|---|---|\n"
+        "| Ce que l'IA a constaté | Ce que l'humain a vérifié ou modifié | Journal |\n"
+        "|---|---|---|---|---|---|---|---|---|\n"
     )
     return header + "\n".join(rows) + "\n"
 

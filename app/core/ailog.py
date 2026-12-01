@@ -1,7 +1,8 @@
 """Lecture du registre d'usage de l'IA du dépôt du jeu (`docs/ai/AI_LOG.md`). Fonctions pures.
 
-Le registre est un tableau Markdown à huit colonnes. Une ligne mal formée est signalée sans bloquer les
-autres : la vue « Transparence IA » affiche ce qui est lisible et liste ce qui est à corriger.
+Le registre est un tableau Markdown à neuf colonnes (huit dans l'ancien format, toujours lu). Une ligne mal
+formée est signalée sans bloquer les autres : la vue « Transparence IA » affiche ce qui est lisible et liste
+ce qui est à corriger.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from urllib.parse import quote, urlsplit
 from app.config import MemberConfig
 from app.core.models import AiCommit, AiJournal, AiLevel, AiLogProblem, AiSession
 
+# Le registre a neuf colonnes. « Ce que l'IA a constaté » est écrit par l'IA (ce qu'elle a vu la personne
+# faire pendant la session) ; « Ce que l'humain a vérifié ou modifié » n'est écrit que par la personne.
 EXPECTED_COLUMNS = [
     "Date",
     "Humain",
@@ -24,9 +27,14 @@ EXPECTED_COLUMNS = [
     "Niveau",
     "Fichiers ou assets",
     "Ce que l'IA a fait",
+    "Ce que l'IA a constaté",
     "Ce que l'humain a vérifié ou modifié",
     "Journal",
 ]
+# L'ancien format, à huit colonnes, sans « Ce que l'IA a constaté » : toujours lu, pour un registre pas
+# encore converti.
+LEGACY_COLUMNS = [name for name in EXPECTED_COLUMNS if name != "Ce que l'IA a constaté"]
+COLUMN_COUNTS = (len(LEGACY_COLUMNS), len(EXPECTED_COLUMNS))
 PROBLEM_TEXT_LIMIT = 300
 ROOT_MODULE = "(racine)"
 
@@ -221,16 +229,25 @@ def _parse_data_row(
     line: str,
     cells: Sequence[str],
     *,
+    expected: int | None,
     members: Sequence[MemberConfig],
     log_path: str,
     project_web_url: str,
     ref: str,
 ) -> AiSession | AiLogProblem:
-    expected = len(EXPECTED_COLUMNS)
-    if len(cells) != expected:
+    """Une ligne du registre. `expected` est le nombre de colonnes de l'en-tête du tableau, s'il en a un.
+
+    Sans en-tête, une ligne à neuf colonnes est lue au format actuel et une ligne à huit colonnes à l'ancien.
+    """
+    if len(cells) != expected if expected is not None else len(cells) not in COLUMN_COUNTS:
         plural = "colonne" if len(cells) == 1 else "colonnes"
-        return _problem(number, f"{len(cells)} {plural} au lieu de {expected}", line)
-    raw_date, raw_humans, tool, raw_level, raw_files, did, checked, raw_journal = cells
+        wanted = expected if expected is not None else len(EXPECTED_COLUMNS)
+        return _problem(number, f"{len(cells)} {plural} au lieu de {wanted}", line)
+    if len(cells) == len(EXPECTED_COLUMNS):
+        raw_date, raw_humans, tool, raw_level, raw_files, did, observed, checked, raw_journal = cells
+    else:
+        raw_date, raw_humans, tool, raw_level, raw_files, did, checked, raw_journal = cells
+        observed = ""
 
     day = _parse_date(raw_date)
     if day is None:
@@ -257,6 +274,7 @@ def _parse_data_row(
         files=files,
         modules=modules,
         did=did.strip(),
+        observed=observed.strip(),
         checked=checked.strip(),
         journal=parse_journal(raw_journal, log_path=log_path, project_web_url=project_web_url, ref=ref),
     )
@@ -296,6 +314,11 @@ def parse_ai_log(
         has_other_header = not _is_header(block[0][2]) and len(block) > 1 and _is_separator(block[1][2])
         if has_other_header:
             continue  # un autre tableau du fichier
+        # L'en-tête du tableau fixe le nombre de colonnes de ses lignes : neuf, ou huit pour l'ancien format.
+        header = next((cells for _, _, cells in block if _is_header(cells)), None)
+        expected: int | None = None
+        if header is not None:
+            expected = len(header) if len(header) in COLUMN_COUNTS else len(EXPECTED_COLUMNS)
         for number, line, cells in block:
             if _is_header(cells) or _is_separator(cells) or not any(cells):
                 continue
@@ -303,6 +326,7 @@ def parse_ai_log(
                 number,
                 line,
                 cells,
+                expected=expected,
                 members=members,
                 log_path=log_path,
                 project_web_url=project_web_url,
@@ -317,7 +341,9 @@ def parse_ai_log(
 
 # --- Compléter « Ce que l'humain a vérifié ou modifié » ----------------------------------------------
 
-CHECKED_COLUMN = EXPECTED_COLUMNS.index("Ce que l'humain a vérifié ou modifié")
+CHECKED_COLUMN_NAME = "Ce que l'humain a vérifié ou modifié"
+# Dans les deux formats, la colonne « vérifié » est l'avant-dernière, juste avant le journal.
+CHECKED_FROM_END = len(EXPECTED_COLUMNS) - EXPECTED_COLUMNS.index(CHECKED_COLUMN_NAME)
 # Début du nom des branches que l'outil crée pour proposer une modification du registre.
 REGISTRY_BRANCH_PREFIX = "docs/registre-"
 MAX_STATEMENT = 600
@@ -372,12 +398,12 @@ def replace_checked(text: str, *, line: int, expected: str, statement: str) -> s
     offset = len(body) - len(body.lstrip())
     stripped = body.strip()
     spans = _cell_spans(stripped)
-    if spans is None or len(spans) != len(EXPECTED_COLUMNS):
-        raise RegistryError("Cette ligne du registre n'a pas ses huit colonnes : corrige-la d'abord.")
+    if spans is None or len(spans) not in COLUMN_COUNTS:
+        raise RegistryError("Cette ligne du registre n'a pas le bon nombre de colonnes : corrige-la d'abord.")
     cells = [stripped[a:b].strip() for a, b in spans]
     if _is_header(cells) or _is_separator(cells):
         raise RegistryError("Cette ligne est l'en-tête du tableau, pas une session du registre.")
-    start, end = spans[CHECKED_COLUMN]
+    start, end = spans[-CHECKED_FROM_END]
     current = stripped[start:end].replace("\\|", "|").strip()
     if " ".join(current.split()) != " ".join(expected.split()):
         raise RegistryError("Le registre a changé depuis l'affichage de la page : recharge-la.")
@@ -426,14 +452,14 @@ def registry_title(first_name: str) -> str:
 def registry_commit_message(first_name: str, session: AiSession) -> str:
     return (
         f"{registry_title(first_name)}\n\n"
-        f"Colonne « {EXPECTED_COLUMNS[CHECKED_COLUMN]} », session du {session.date.isoformat()} "
+        f"Colonne « {CHECKED_COLUMN_NAME} », session du {session.date.isoformat()} "
         f"(ligne {session.line} du registre). Texte saisi par la personne dans le tableau de bord."
     )
 
 
 def registry_mr_description(username: str) -> str:
     return (
-        f"Complète la colonne « {EXPECTED_COLUMNS[CHECKED_COLUMN]} » du registre d'usage de l'IA.\n\n"
+        f"Complète la colonne « {CHECKED_COLUMN_NAME} » du registre d'usage de l'IA.\n\n"
         f"Texte écrit par @{username} dans le tableau de bord, qui n'a fait que la mise en forme : une "
         "branche, un commit, cette merge request. Aucune IA n'a rédigé ce contenu.\n\n"
         "À relire et à fusionner par un autre membre."

@@ -8,6 +8,7 @@ import pytest
 
 from app.core.ailog import (
     EXPECTED_COLUMNS,
+    LEGACY_COLUMNS,
     MAX_STATEMENT,
     ROOT_MODULE,
     RegistryError,
@@ -29,7 +30,10 @@ from app.core.ailog import (
 from tests import factories
 
 WEB = "https://gitlab.example/groupe/jeu"
-HEADER = "| " + " | ".join(EXPECTED_COLUMNS) + " |\n|---|---|---|---|---|---|---|---|\n"
+# La plupart des tests lisent l'ancien format à huit colonnes, qui doit rester lisible ; le format actuel,
+# à neuf colonnes, a ses tests plus bas.
+HEADER = "| " + " | ".join(LEGACY_COLUMNS) + " |\n|---|---|---|---|---|---|---|---|\n"
+NEW_HEADER = "| " + " | ".join(EXPECTED_COLUMNS) + " |\n|---|---|---|---|---|---|---|---|---|\n"
 
 
 def row(
@@ -343,7 +347,7 @@ def test_les_fins_de_ligne_et_l_indentation_sont_gardees():
     [
         (5, "Autre chose", "a changé"),
         (99, "À compléter", "n'existe plus"),
-        (1, "À compléter", "huit colonnes"),
+        (1, "À compléter", "nombre de colonnes"),
         (4, "---", "en-tête"),
         (3, "Ce que l'humain a vérifié ou modifié", "en-tête"),
     ],
@@ -380,3 +384,71 @@ def test_noms_et_textes_de_la_proposition():
     # Le texte vient d'une personne : ni le commit ni la merge request ne portent le marqueur d'IA.
     assert "[IA]" not in message and "[IA]" not in registry_mr_description("arthur.jeaugey")
     assert "@arthur.jeaugey" in registry_mr_description("arthur.jeaugey")
+
+
+# --- format actuel : neuf colonnes, avec « Ce que l'IA a constaté » ---------------------------------
+
+
+def new_row(
+    day="2026-12-01",
+    human="Arthur",
+    did="Aperçu web du jeu",
+    observed="Arthur a demandé la fonctionnalité et choisi le navigateur.",
+    checked="À compléter",
+    journal="—",
+) -> str:
+    start = f"| {day} | {human} | Claude Code | N3 | `web/main.py` | {did} "
+    return start + f"| {observed} | {checked} | {journal} |\n"
+
+
+def test_les_neuf_colonnes_sont_celles_de_l_ancien_format_plus_une():
+    assert len(EXPECTED_COLUMNS) == 9 and len(LEGACY_COLUMNS) == 8
+    assert [c for c in EXPECTED_COLUMNS if c not in LEGACY_COLUMNS] == ["Ce que l'IA a constaté"]
+    # L'IA écrit juste avant la colonne de la personne, qui reste l'avant-dernière.
+    assert EXPECTED_COLUMNS[-3:-1] == ["Ce que l'IA a constaté", "Ce que l'humain a vérifié ou modifié"]
+
+
+def test_le_format_a_neuf_colonnes_separe_l_ia_et_la_personne():
+    done = new_row(day="2026-12-02", checked="J'ai relu `main.py`.")
+    sessions, problems = parse(NEW_HEADER + new_row() + done)
+    assert problems == []
+    first, second = sessions
+    assert first.observed == "Arthur a demandé la fonctionnalité et choisi le navigateur."
+    assert (first.checked, is_pending(first.checked)) == ("À compléter", True)
+    assert (second.checked, is_pending(second.checked)) == ("J'ai relu `main.py`.", False)
+    assert first.did == "Aperçu web du jeu" and first.journal is None
+
+
+def test_l_ancien_format_n_a_pas_de_constat_de_l_ia():
+    (session,), problems = parse(HEADER + row())
+    assert problems == [] and session.observed == "" and session.checked == "Relu et testé"
+
+
+def test_l_en_tete_fixe_le_nombre_de_colonnes_des_lignes():
+    # Une ligne à huit colonnes sous un en-tête à neuf : il lui manque une cellule, elle n'est pas devinée.
+    sessions, problems = parse(NEW_HEADER + new_row() + row())
+    assert len(sessions) == 1
+    assert [(p.line, p.reason) for p in problems] == [(4, "8 colonnes au lieu de 9")]
+    # Et l'inverse : une ligne à neuf colonnes sous un en-tête à huit.
+    sessions, problems = parse(HEADER + row() + new_row())
+    assert len(sessions) == 1
+    assert [(p.line, p.reason) for p in problems] == [(4, "9 colonnes au lieu de 8")]
+
+
+def test_sans_en_tete_chaque_ligne_est_lue_selon_son_nombre_de_colonnes():
+    sessions, problems = parse(new_row() + row() + "| 2026-12-03 | Arthur | x |\n")
+    assert [s.observed != "" for s in sessions] == [True, False]
+    assert [p.reason for p in problems] == ["3 colonnes au lieu de 9"]
+
+
+def test_completer_une_ligne_a_neuf_colonnes_ne_touche_pas_au_constat_de_l_ia():
+    text = NEW_HEADER + new_row() + new_row(day="2026-12-02", observed="Arthur a signalé `a|b`.")
+    updated = replace_checked(text, line=4, expected="À compléter", statement="J'ai relu et testé.")
+    before, after = split_row(text.splitlines()[3]), split_row(updated.splitlines()[3])
+    assert after[7] == "J'ai relu et testé."
+    assert after[:7] == before[:7] and after[8] == before[8]
+    assert after[6] == "Arthur a signalé `a|b`."
+    (first, second), problems = parse(updated)
+    assert problems == [] and (first.pending, second.checked) == (False, "J'ai relu et testé.")
+    main, _ = parse(text)
+    assert proposals_from(main, [first, second]) == {4: "J'ai relu et testé."}

@@ -181,8 +181,17 @@ Le serveur lit `docs/ai/AI_LOG.md` et les 200 derniers commits de la branche par
 relecture complète et à chaque webhook de poussée, et garde le résultat en mémoire (`GET /api/ai-log`). Le
 parseur (`app/core/ailog.py`) est pur : une ligne mal formée est signalée avec son numéro et sa raison sans
 bloquer les autres. Les liens du registre ne sont suivis que s'ils pointent vers le dépôt ou vers une adresse
-http(s). Si GitLab ne répond pas, la dernière lecture réussie reste affichée. L'outil n'écrit jamais dans ce
-fichier.
+http(s). Si GitLab ne répond pas, la dernière lecture réussie reste affichée.
+
+Le registre a neuf colonnes ; l'ancien format à huit colonnes, sans « Ce que l'IA a constaté », reste lu. C'est
+l'en-tête du tableau qui fixe le nombre de colonnes de ses lignes (D-027). La colonne de la personne est
+l'avant-dernière dans les deux formats.
+
+L'outil n'écrit jamais ce fichier sur la branche principale. Il peut proposer, dans une merge request, ce qu'une
+personne déclare avoir vérifié (D-026) : `replace_checked` remplace une seule cellule et rend le reste du fichier
+au caractère près ; `Actions.complete_registry` fait le commit sur une branche `docs/registre-…` et ouvre la merge
+request. Les propositions encore ouvertes sont relues dans ces branches (`proposals_from`) et affichées à côté de
+la ligne concernée.
 
 ## 5. Authentification et autorisations
 

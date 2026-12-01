@@ -29,7 +29,9 @@ Outil interne du groupe : un dashboard web et un bot Discord branchés sur le pr
 - Tout commit contenant du travail d'IA commence par `[IA]`.
 - Chaque session d'IA laisse :
   - un journal dans `docs/ai/journal/AAAA-MM-JJ-sujet.md` ;
-  - une ligne dans `docs/ai/AI_LOG.md` (colonnes imposées, voir l'en-tête du fichier) ;
+  - une ligne dans `docs/ai/AI_LOG.md` (neuf colonnes imposées, voir l'en-tête du fichier). L'IA écrit « Ce que
+    l'IA a constaté » : seulement ce qu'elle a vu la personne faire pendant la session. Elle n'écrit jamais dans
+    « Ce que l'humain a vérifié ou modifié » : elle y laisse « À compléter » ;
   - `docs/ETAT_ACTUEL.md` à jour.
 - Une décision structurante validée s'ajoute à `docs/DECISIONS.md`.
 - La logique métier (colonnes, rappels, comptes à rebours, parseur d'`AI_LOG.md`, vérification des webhooks)

@@ -234,12 +234,18 @@ Onglet **IA**. Vue destinée au jury : sobre, lisible en projection, sans rien d
 - Lignes mal formées : listées dans un encadré « N lignes à corriger », avec leur numéro et la raison. Elles ne
   sont pas comptées ; le reste s'affiche normalement.
 - **Commits marqués `[IA]`** de la branche par défaut.
-- Si le fichier n'existe pas encore : l'écran l'indique et rappelle le format attendu (les huit colonnes, les
+- Si le fichier n'existe pas encore : l'écran l'indique et rappelle le format attendu (les neuf colonnes, les
   quatre niveaux).
 - Le détail d'une échéance (écran Échéances) rappelle l'usage de l'IA sur la période, avec un lien vers cette vue.
+- **Deux colonnes, deux auteurs** *(décision D-027)* : « Ce que l'IA a constaté » est écrit par l'IA en fin de
+  session (ce qu'elle a vu la personne décider, essayer ou faire corriger) ; « Ce que l'humain a vérifié ou
+  modifié » n'est écrit que par la personne. Le tableau des sessions les montre côte à côte. Un registre encore à
+  l'ancien format (huit colonnes, sans le constat de l'IA) reste lu : la colonne de l'IA n'est alors pas affichée.
 - **À compléter par toi** *(ajout demandé, décision D-026)* : une tuile visible seulement par un membre qui a des
   lignes où la colonne « Ce que l'humain a vérifié ou modifié » est vide ou dit encore « à compléter ». Pour
-  chacune : la date, ce que l'IA a fait, les fichiers, le journal, et un champ prérempli avec le texte actuel.
+  chacune : la date, ce que l'IA a fait, les fichiers, le journal, le constat de l'IA en lecture seule et
+  étiqueté « écrit par l'IA », et un champ vide pour la personne (prérempli seulement si la cellule contient
+  déjà autre chose qu'une mention d'attente, comme dans l'ancien format).
   « Envoyer en relecture » ne touche pas à la branche principale : le serveur fait un commit au nom de la
   personne sur une branche `docs/registre-prenom-nom` et ouvre une merge request, qu'un autre membre fusionne.
   Tant qu'elle est ouverte, la ligne est marquée « proposé » avec un lien ; une deuxième ligne complétée entre-temps

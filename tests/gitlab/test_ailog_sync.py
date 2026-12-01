@@ -30,7 +30,7 @@ async def test_avant_toute_lecture(sync):
     log = sync.ai_log
     assert (log.status, log.fetched_at, log.sessions) == ("error", None, [])
     assert (log.path, log.ref, log.commit_marker) == (PATH, "main", "[IA]")
-    assert len(log.expected_columns) == 8
+    assert len(log.expected_columns) == 9
 
 
 async def test_fichier_absent(sync, gitlab):

@@ -353,7 +353,12 @@ export interface AiSession {
   modules: string[];
   /** Ce que l'IA a fait. */
   did: string;
-  /** Ce que l'humain a vérifié ou modifié. */
+  /**
+   * Ce que l'IA a constaté : ce qu'elle a vu la personne faire pendant la session (décisions, essais, défauts
+   * signalés). Écrit par l'IA. Vide dans l'ancien format du registre, à huit colonnes.
+   */
+  observed: string;
+  /** Ce que l'humain a vérifié ou modifié : écrit par la personne concernée, et par elle seule. */
   checked: string;
   /** Lien vers le journal de la session ; l'adresse est absolue (page du fichier dans GitLab) ou nulle. */
   journal: { label: string; url: string | null } | null;
@@ -417,7 +422,7 @@ export interface AiLog {
   commits: AiCommit[];
   /** Marqueur cherché dans le titre des commits (« [IA] »). */
   commit_marker: string;
-  /** Les huit colonnes attendues, dans l'ordre, pour rappeler le format quand le fichier manque. */
+  /** Les neuf colonnes attendues, dans l'ordre, pour rappeler le format quand le fichier manque. */
   expected_columns: string[];
 }
 

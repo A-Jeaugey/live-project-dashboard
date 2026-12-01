@@ -781,7 +781,8 @@ export function Guide() {
                   <Link to="/ia" className="link">
                     IA
                   </Link>{" "}
-                  liste tes lignes en attente et ouvre la merge request pour toi. Et le commit de l'IA porte{" "}
+                  liste tes lignes en attente et ouvre la merge request pour toi. L'IA, elle, note à part ce qu'elle a
+                  constaté : ta colonne n'est écrite que par toi. Et un commit de l'IA porte{" "}
                   <code>[IA]</code> à la fin de son titre.
                 </p>
               </div>

@@ -63,6 +63,13 @@ Ce que ça ajoute :
 - **Contrat** : `POST /api/ai-log/complete` (`RegistryRequest`) ; `AiSession.pending` et `AiSession.proposal` ;
   `Capabilities.registry_write` et `registry_reason`.
 
+**Le registre passe à neuf colonnes** (décision D-027, proposée par Arthur le 1er décembre) : « Ce que l'IA a
+constaté », écrit par l'IA, est séparé de « Ce que l'humain a vérifié ou modifié », écrit par la personne seule.
+Le tableau de bord lit les deux formats ; la tuile montre le constat de l'IA en lecture seule et laisse le champ
+de la personne vide. Le registre de ce repo est converti (13 sessions). Celui du repo du jeu l'est dans une
+merge request à fusionner **après** le déploiement de cette version : un tableau de bord resté à l'ancienne
+version classerait toutes les lignes à neuf colonnes en « lignes à corriger ».
+
 **Le mode d'emploi (onglet « Guide ») est en ligne depuis le 1er décembre 2026**, déployé par Arthur. Demandé par
 Arthur : une page qui explique, avec des illustrations, comment marche l'ensemble (`docs/UX.md` §4.6 bis,
 décision D-024).
@@ -217,6 +224,9 @@ Non vérifié : ces deux écritures sur le vrai GitLab. Poser un jalon à la cr�
 | Deuxième ligne pendant qu'une merge request est ouverte : elle s'ajoute à la même ; vieille branche sans merge request : une branche numérotée est créée ; auteur refusé par GitLab : nouvel essai au nom du robot | passe (tests) |
 | Téléphone (390 px) | pas de débordement |
 
+Format à neuf colonnes : 523 tests passent (6 de plus) ; le parcours dans un navigateur a été refait sur un
+registre d'exemple à neuf colonnes (constat de l'IA affiché à part, champ vide, envoi, fusion, tableau).
+
 Non vérifié : tout cela sur le vrai GitLab. Trois points reposent sur la documentation de son API et pas sur un
 essai : le commit avec un auteur différent du compte du token (`author_name`, `author_email` à l'adresse
 « noreply » du membre), le contrôle `last_commit_id`, et le droit pour un rôle Developer d'ouvrir la merge
@@ -332,7 +342,11 @@ Détail : `docs/DECISIONS.md`.
       *Settings → Access tokens → Add new token*, rôle **Developer**, portée **`api`** ; le mettre dans
       `GITLAB_TOKEN` du `.env` du serveur ; `docker compose up -d` ; puis révoquer l'ancien token. L'onglet IA
       cesse alors d'afficher la tuile en grisé.
-- [ ] **Compléter le registre du jeu** : trois lignes du 1er décembre attendent Arthur (onglet IA).
+- [ ] **Déployer la version à neuf colonnes, puis fusionner la merge request du repo du jeu** qui convertit son
+      registre. Dans cet ordre.
+- [ ] **Compléter le registre du jeu** : les lignes du 1er décembre attendent Arthur (onglet IA), une fois le
+      registre converti.
+- [ ] **Compléter le registre de ce repo** : la colonne de l'humain y dit « À compléter » sur les 13 lignes.
 - [x] **Premières tâches du jeu importées** (1er décembre, par Arthur) : 20 tâches (7 pour la remise du CdST,
       1 pour sa validation, 12 pour la première soutenance), proposées par l'IA, acceptées par Arthur et importées
       par lui (*Work items → Actions → Import CSV*). Relues dans l'API : issues #5 à #24, toutes dans « À faire »

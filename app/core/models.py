@@ -350,6 +350,8 @@ class AiSession(BaseModel):
     files: list[str]
     modules: list[str]
     did: str
+    # Ce que l'IA a vu la personne faire pendant la session, écrit par l'IA ; vide dans l'ancien format.
+    observed: str = ""
     checked: str
     journal: AiJournal | None
     pending: bool = False
