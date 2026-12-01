@@ -342,8 +342,9 @@ Détail : `docs/DECISIONS.md`.
       *Settings → Access tokens → Add new token*, rôle **Developer**, portée **`api`** ; le mettre dans
       `GITLAB_TOKEN` du `.env` du serveur ; `docker compose up -d` ; puis révoquer l'ancien token. L'onglet IA
       cesse alors d'afficher la tuile en grisé.
-- [ ] **Déployer la version à neuf colonnes, puis fusionner la merge request du repo du jeu** qui convertit son
-      registre. Dans cet ordre.
+- [ ] **Déployer la version à neuf colonnes, puis fusionner la merge request !4 du repo du jeu** (issue #25), qui
+      convertit son registre. Dans cet ordre. Le registre de la branche a été relu par le parseur de ce repo :
+      cinq sessions, aucune ligne à corriger, cinq lignes à compléter par Arthur.
 - [ ] **Compléter le registre du jeu** : les lignes du 1er décembre attendent Arthur (onglet IA), une fois le
       registre converti.
 - [ ] **Compléter le registre de ce repo** : la colonne de l'humain y dit « À compléter » sur les 13 lignes.

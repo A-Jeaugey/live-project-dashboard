@@ -35,8 +35,12 @@ Décision D-027.
 
 ## Ce qui est fait dans le repo du jeu
 
-Une merge request convertit son registre et met à jour les consignes données aux IA. Détail dans son propre
-journal. Elle se fusionne après le déploiement de cette version du tableau de bord.
+Issue #25, branche `docs/25-registre-constat-ia`, merge request !4 : le registre est converti (quatre lignes,
+plus celle de cette session) et les consignes données aux IA sont mises à jour (`/fin-session`, `AGENTS.md`,
+`CONTRIBUTING.md`), avec la décision D-013 du jeu. Détail dans son propre journal. Les constats déplacés sont
+repris mot pour mot. Une ligne (« binaires du niveau ») avait dans la colonne de l'humain un texte écrit par une
+autre session d'IA : il est passé dans la colonne de l'IA comme les autres, et c'est signalé à Arthur. La merge
+request se fusionne après le déploiement de cette version du tableau de bord.
 
 ## Vérifications
 
