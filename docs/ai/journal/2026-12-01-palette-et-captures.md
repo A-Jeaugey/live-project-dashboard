@@ -21,9 +21,23 @@
    actions, point hebdo, transparence IA, projet, palette), à partir du faux GitLab de développement.
 4. Aucun changement côté serveur : la palette et le raccourci passent par les actions existantes.
 
+## Après la mise en service par Arthur
+
+Arthur a déployé et envoyé une capture de l'accueil en ligne : la tuile « Mise en place » n'y était pas. Lecture
+du vrai projet (en lecture seule) : les 10 labels et les 5 jalons existent, créés le 30 novembre à 21 h 58 par le
+robot du nouveau token du serveur. La tuile n'a donc plus rien à proposer : comportement normal.
+
+La même capture montrait deux défauts du fil d'activité, corrigés dans `app/core/activity.py` avec des tests :
+
+- le robot d'un token s'affichait « **** », le nom que GitLab renvoie à qui n'est pas mainteneur ; il s'affiche
+  maintenant « Le robot » ;
+- la création d'un jalon s'affichait « opened », en anglais ; elle se lit « a créé le jalon », avec un lien vers
+  le jalon. Les autres actions sans traduction dédiée sont dites en français quand elles sont connues.
+
 ## Vérifications
 
-- `make test` (420), `make lint`, `npm run build` : passent.
+- `make test` (425 après la correction du fil d'activité), `make lint`, `npm run build` : passent.
+- Les vrais événements du projet, rejoués à travers la correction : « Le robot a créé le jalon … ».
 - Dans un navigateur, contre le faux GitLab : ouverture au clavier, recherche par titre, par numéro et sans
   accents, ouverture d'une tâche, changement d'écran, prise d'une tâche depuis la palette, saisie d'idée, `Échap`,
   raccourci `P` sur une fiche et sur un détail ouvert, pas de débordement à 390, 768, 1024 et 1280 px.

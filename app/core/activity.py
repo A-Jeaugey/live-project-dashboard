@@ -29,6 +29,49 @@ _MR_ACTIONS: dict[str, ActivityKind] = {
 }
 
 
+# Ce que le fil d'activité affiche à la place du nom d'un utilisateur technique. GitLab masque ce nom
+# (« **** ») à qui n'est pas mainteneur du projet : sans ce remplacement, le fil montrerait des astérisques.
+BOT_DISPLAY_NAME = "Le robot"
+_MASKED_NAME = re.compile(r"^\*+$")
+
+# Actions de GitLab sans traduction dédiée, dites en français.
+_GENERIC_ACTIONS: dict[str, str] = {
+    "opened": "a créé",
+    "created": "a créé",
+    "closed": "a fermé",
+    "reopened": "a rouvert",
+    "updated": "a modifié",
+    "deleted": "a supprimé",
+    "destroyed": "a supprimé",
+    "left": "a quitté le projet",
+    "expired": "n'a plus accès au projet",
+    "imported": "a importé",
+}
+_MILESTONE_ACTIONS: dict[str, str] = {
+    "opened": "a créé le jalon",
+    "created": "a créé le jalon",
+    "closed": "a fermé le jalon",
+    "reopened": "a rouvert le jalon",
+    "destroyed": "a supprimé le jalon",
+    "deleted": "a supprimé le jalon",
+}
+
+
+def actor_display_name(username: str | None, name: Any) -> str | None:
+    """Nom à afficher pour l'auteur d'un événement. Le robot d'un token reçoit un nom lisible."""
+    text = str(name).strip() if name else ""
+    if is_bot(username) and (not text or _MASKED_NAME.match(text)):
+        return BOT_DISPLAY_NAME
+    return text or None
+
+
+def _say(action: str, table: Mapping[str, str] = _GENERIC_ACTIONS) -> str | None:
+    """Verbe français d'une action GitLab ; l'action telle quelle si elle est inconnue."""
+    if not action:
+        return None
+    return table.get(action) or _GENERIC_ACTIONS.get(action) or action
+
+
 def is_bot(username: str | None) -> bool:
     """Vrai pour les utilisateurs techniques créés par les tokens de projet ou de groupe."""
     return bool(username) and BOT_USERNAME.match(username or "") is not None
@@ -103,19 +146,25 @@ def map_event(event: Mapping[str, Any], project_web_url: str) -> Activity:
         kind = _MR_ACTIONS.get(action, "other")
         target = _mr_target(base, event.get("target_iid"), event.get("target_title"))
     elif target_type == "Milestone":
-        target = ActivityTarget(type="milestone", iid=None, title=event.get("target_title"), web_url=None)
-        detail = action or None
+        number = event.get("target_iid")
+        target = ActivityTarget(
+            type="milestone",
+            iid=None,
+            title=event.get("target_title"),
+            web_url=f"{base}/-/milestones/{int(number)}" if base and number is not None else None,
+        )
+        detail = _say(action, _MILESTONE_ACTIONS)
     elif action == "joined":
         kind = "joined"
         target = ActivityTarget(type="project", iid=None, title=None, web_url=base or None)
     else:
-        detail = action or None
+        detail = _say(action)
 
     return Activity(
         id=str(event.get("id")),
         at=datetime.fromisoformat(str(event["created_at"])),
         actor=username,
-        actor_name=author.get("name"),
+        actor_name=actor_display_name(username, author.get("name")),
         kind=kind,
         target=target,
         detail=detail,

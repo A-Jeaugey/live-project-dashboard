@@ -362,7 +362,9 @@ def test_les_evenements_inconnus_ne_font_pas_planter():
     joined = map_event(event(11, "joined"), PROJECT_URL)
     assert (joined.kind, joined.target.type) == ("joined", "project")
     odd = map_event(event(12, "destroyed", "Snippet"), PROJECT_URL)
-    assert (odd.kind, odd.target, odd.detail) == ("other", None, "destroyed")
+    # Action connue : dite en français. Action inconnue : gardée telle quelle plutôt que perdue.
+    assert (odd.kind, odd.target, odd.detail) == ("other", None, "a supprimé")
+    assert map_event(event(14, "archived", "Snippet"), PROJECT_URL).detail == "archived"
     milestone = map_event(event(13, "closed", "Milestone", target_title="CdST"), PROJECT_URL)
     assert (milestone.kind, milestone.target.type, milestone.target.title) == ("other", "milestone", "CdST")
 

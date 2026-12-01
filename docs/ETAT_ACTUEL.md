@@ -129,7 +129,10 @@ données d'exemple (faux GitLab de développement).
   n'a tourné contre Discord.
 - **La lecture du registre et des commits sur le vrai GitLab** : aucun appel fait. Le dépôt du jeu ne contient
   aujourd'hui qu'un `README.md`.
-- **Les écritures sur le vrai GitLab.** Deux points reposent sur la documentation de GitLab et non sur un essai :
+- **Les écritures sur le vrai GitLab**, en partie. Vérifié en réel le 30 novembre : la création des labels et
+  des jalons (relus dans l'API le 1er décembre : 10 labels aux bonnes couleurs, 5 jalons aux bonnes dates). Pas
+  encore vérifié : tout ce qui touche une issue (créer une idée, prendre, rendre, fermer), le projet n'ayant
+  toujours aucune issue. Deux points reposent sur la documentation de GitLab et non sur un essai :
   désassigner une issue avec `assignee_ids: [0]`, et la réponse exacte à la création d'un jalon qui existe déjà.
   **Plusieurs personnes sur une même issue** : la fiche du projet montre les champs de l'édition payante de
   GitLab, qui le permet, mais aucune issue n'a encore été assignée à deux personnes en vrai. Si l'instance le
@@ -175,6 +178,10 @@ données d'exemple (faux GitLab de développement).
 9. **Le récap du lundi part même si le projet est vide** : il dit alors que rien n'est en cours, rappelle la
    prochaine échéance et liste les membres sans tâche.
 
+10. **GitLab masque le nom du robot d'un token** (« **** ») à qui n'est pas mainteneur du projet. Le fil
+    d'activité affiche donc « Le robot » pour ces comptes ; les créations de jalons y sont dites en français
+    (corrigé le 1er décembre, après la première mise en service).
+
 ## Décisions
 
 Validées par Arthur le 27 novembre : React + TypeScript, connexion par le GitLab de l'école avec écritures par le
@@ -190,14 +197,16 @@ Détail : `docs/DECISIONS.md`.
       <https://dashboard.arthurjeaugey.com> avec son compte de l'école.
 - [x] Déployer sur le serveur d'Arthur (30 novembre, `docs/DEPLOIEMENT.md`).
 - [x] Créer le webhook GitLab et cliquer « Test » (30 novembre, avec signature HMAC).
-- [ ] **Mettre la phase 2 en service** sur le serveur :
-  1. créer un nouveau token d'accès du projet, rôle Reporter, portée **`api`** (GitLab ne permet pas de changer
-     la portée d'un token existant), le mettre dans `GITLAB_TOKEN`, révoquer l'ancien ;
-  2. `git pull && docker compose up -d --build` ;
+- [ ] **Mettre les phases 2 et 3 en service** sur le serveur :
+  1. **fait le 30 novembre** : nouveau token d'accès du projet en portée `api` dans `GITLAB_TOKEN` (son robot a
+     rejoint le projet à 21 h 55). Reste à révoquer l'ancien token `read_api` s'il ne l'est pas ;
+  2. **fait le 1er décembre** : `git pull && docker compose up -d --build` ; l'interface des phases 2 et 3 est en
+     ligne ;
   3. onglet **Projet** du tableau de bord : « Écriture : autorisée » et « Bot Discord : connecté », avec la liste
-     des comptes reliés ; un compte qui manque se relie avec `/lier` ;
-  4. accueil du tableau de bord, tuile « Mise en place » → **Créer dans GitLab** (labels et jalons) : ce sera la
-     première écriture sur le vrai projet ;
+     des comptes reliés ; un compte qui manque se relie avec `/lier` ; tuile « Automatisations » sans message
+     d'erreur ;
+  4. **fait le 30 novembre à 21 h 58** : les 10 labels et les 5 jalons ont été créés depuis la tuile « Mise en
+     place », qui n'apparaît donc plus (elle ne s'affiche que s'il manque quelque chose) ;
   5. vérifier que le rôle du bot peut **écrire dans `#code` et `#annonces-projet`**, pas seulement dans
      `#tableau` (sinon la tuile « Automatisations » de l'onglet Projet le signale) ;
   6. **fait le 30 novembre par Arthur** : dans GitLab, intégration *Discord Notifications*, les événements de
