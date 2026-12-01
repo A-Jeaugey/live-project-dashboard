@@ -23,7 +23,7 @@ regle = "pipeline"
 motif_tag = "jouable-*"
 # Adresse de l'aperçu web du jeu (GitLab Pages du repo du jeu : menu Deploy → Pages). Renseignée, elle ajoute
 # le bouton « Jouer dans le navigateur » à la tuile « Dernière version jouable ». Vide : pas de bouton.
-url_web = ""
+url_web = "https://5-nights-at-epita-ccce07.pages.epita.fr"
 
 # Bot Discord. Son jeton est dans `.env` (DISCORD_BOT_TOKEN), jamais ici ; sans jeton, pas de bot.
 [discord]

@@ -222,8 +222,8 @@ Détail : `docs/DECISIONS.md`.
      pas avoir chaque annonce en double dans `#tableau`. Conséquence : tant que le bot n'est pas en service, plus
      rien n'annonce les nouvelles tâches dans Discord.
 - [x] Créer les salons Discord et activer les notifications natives (30 novembre, `docs/DISCORD_SETUP.md`).
-- [ ] Renseigner `url_web` dans `config/projet.toml` une fois l'aperçu web du jeu publié (voir « Prochaine
-      étape »).
+- [x] `url_web` renseigné dans `config/projet.toml` (1er décembre) : l'aperçu web du jeu est publié à l'adresse
+      <https://5-nights-at-epita-ccce07.pages.epita.fr>. Reste à redéployer le tableau de bord pour voir le bouton.
 - [ ] Retirer au rôle du bot Discord *Gérer les webhooks* et *Gérer les salons*, accordés seulement pour la mise en
       place (*Paramètres du serveur → Rôles → Le surveillant*).
 
