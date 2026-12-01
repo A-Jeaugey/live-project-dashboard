@@ -13,7 +13,10 @@ temps passe (deux anneaux : temps écoulé et tâches rendues), et qui fait quoi
 ![Écran d'accueil](docs/apercu/aujourdhui.jpg)
 
 Autres captures : [tableau](docs/apercu/tableau.jpg), [détail d'une tâche](docs/apercu/detail.jpg),
-[équipe](docs/apercu/equipe.jpg), [échéances](docs/apercu/echeances.jpg), [téléphone](docs/apercu/telephone.jpg). Les tâches visibles sur ces images sont des **données d'exemple**.
+[point hebdo](docs/apercu/point-hebdo.jpg), [équipe](docs/apercu/equipe.jpg),
+[échéances](docs/apercu/echeances.jpg), [transparence IA](docs/apercu/ia.jpg), [projet](docs/apercu/projet.jpg),
+[palette de commandes](docs/apercu/palette.jpg), [téléphone](docs/apercu/telephone.jpg). Les tâches visibles sur
+ces images sont des **données d'exemple**.
 
 ## État
 

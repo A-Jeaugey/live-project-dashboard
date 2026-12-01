@@ -450,6 +450,21 @@
     opacity: 0.35;
   }
 
+  /* Ligne de résultat de la palette de commandes. */
+  .pal-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+
+  .pal-item[aria-selected="true"] {
+    background: var(--tile-3);
+  }
+
   /* ───────────── Graphiques (écran « Transparence IA ») ───────────── */
 
   .viz-row {

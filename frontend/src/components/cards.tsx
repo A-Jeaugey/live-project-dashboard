@@ -29,6 +29,7 @@ export function IssueCard({
     <div
       className={`card ${fresh.has(issue.iid) ? "fresh" : ""} ${busy ? "opacity-60" : ""} ${lifted ? "rotate-[1.5deg] shadow-[0_24px_40px_-16px_rgba(0,0,0,0.7)]" : ""}`}
       data-kind={issue.column}
+      data-iid={issue.iid}
     >
       <button type="button" className="card-main" onClick={() => open(issue.iid)}>
         <span className="flex items-start justify-between gap-3">

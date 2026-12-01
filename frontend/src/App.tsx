@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 import { IdeaComposerProvider } from "./components/IdeaComposer";
 import { IssueSheet } from "./components/IssueSheet";
+import { PaletteProvider } from "./components/Palette";
 import { Shell } from "./components/Shell";
 import { HttpError, useMe, useSnapshot } from "./lib/api";
 import { LiveProvider } from "./lib/live";
@@ -24,6 +25,7 @@ function Signed({ me }: { me: Me }) {
       <LiveProvider>
         <ModelProvider snap={snapshot.data} me={me}>
           <IdeaComposerProvider>
+          <PaletteProvider>
           <Shell>
             <Routes>
               <Route path="/" element={<Today />} />
@@ -37,6 +39,7 @@ function Signed({ me }: { me: Me }) {
             </Routes>
             <IssueSheet />
           </Shell>
+          </PaletteProvider>
           </IdeaComposerProvider>
         </ModelProvider>
       </LiveProvider>

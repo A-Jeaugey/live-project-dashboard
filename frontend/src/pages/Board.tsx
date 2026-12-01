@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { Agent, Domain, PageHead, Pill } from "../components/bits";
 import { ColumnGlyph, IssueCard } from "../components/cards";
 import { useIdeaComposer } from "../components/IdeaComposer";
+import { MOD_KEY } from "../components/Palette";
 import { useActions } from "../lib/actions";
 import { plural } from "../lib/format";
 import { useModel } from "../lib/model";
@@ -232,7 +233,8 @@ export function Board() {
       </DndContext>
       {actions.canWrite && (
         <p className="hidden text-[12.5px] text-faint md:block">
-          Glisse une fiche d'une colonne à l'autre pour la déplacer dans GitLab. <kbd>I</kbd> note une idée, <kbd>M</kbd> filtre tes tâches.
+          Glisse une fiche d'une colonne à l'autre pour la déplacer dans GitLab. <kbd>I</kbd> note une idée, <kbd>M</kbd> filtre
+          tes tâches, <kbd>P</kbd> prend la fiche sélectionnée, <kbd>{MOD_KEY} K</kbd> cherche partout.
         </p>
       )}
     </div>

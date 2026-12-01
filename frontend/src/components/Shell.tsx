@@ -6,6 +6,7 @@ import { useModel, useNow } from "../lib/model";
 import { activityVerb, COLUMN_NAMES } from "../lib/voice";
 import { Agent } from "./bits";
 import { useIdeaComposer } from "./IdeaComposer";
+import { MOD_KEY, usePalette } from "./Palette";
 
 const NAV = [
   { to: "/", label: "Aujourd'hui" },
@@ -90,6 +91,7 @@ async function logout() {
 export function Shell({ children }: { children: ReactNode }) {
   const { me } = useModel();
   const compose = useIdeaComposer();
+  const search = usePalette();
 
   return (
     <div className="pb-16">
@@ -108,6 +110,19 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            className="capsule border-0 hover:bg-tile2 hover:text-fg"
+            onClick={search}
+            title={`Chercher une tâche, un écran, une action (${MOD_KEY} K)`}
+            aria-label="Chercher"
+          >
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <circle cx="7" cy="7" r="4.6" />
+              <path d="m10.6 10.6 3.2 3.2" />
+            </svg>
+            <kbd className="hidden lg:inline">{MOD_KEY} K</kbd>
+          </button>
           <button type="button" className="capsule border-0 font-medium text-fg hover:bg-tile2" onClick={compose} title="Noter une idée (touche I)">
             <span aria-hidden="true" className="text-lime">＋</span>
             <span className="hidden sm:inline">Idée</span>

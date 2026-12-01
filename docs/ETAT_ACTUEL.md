@@ -1,6 +1,6 @@
 # État actuel
 
-Dernière mise à jour : **30 novembre 2026**, après l'écriture des phases 2 et 3.
+Dernière mise à jour : **1er décembre 2026** : les trois phases du cahier des charges sont écrites.
 
 ## Où on en est
 
@@ -53,7 +53,8 @@ Ce qui existait déjà (phase 1) :
   Cloudflare dédié (indépendant des autres projets de la machine), port local 8010 (le 8000 y est déjà pris).
 - **Documentation** : `README.md` (essai local et installation), `docs/DISCORD_SETUP.md`.
 
-Captures : `docs/apercu/`. Elles montrent des données d'exemple.
+Captures : `docs/apercu/`, refaites le 1er décembre avec l'interface des phases 2 et 3. Elles montrent des
+données d'exemple (faux GitLab de développement).
 
 ## Ce qui a été vérifié, et comment
 
@@ -223,5 +224,8 @@ Les réponses par défaut de la session de cadrage sont appliquées. Restent à 
 1. **Mise en service des phases 2 et 3** par Arthur (liste ci-dessus) : elles se déploient ensemble.
 2. Démonstration au groupe : chaque membre se connecte avec son compte de l'école et relie son compte Discord.
 3. Dans le dépôt du jeu : créer `docs/ai/AI_LOG.md` (le format est rappelé dans l'onglet **IA**).
-4. Restent, d'après `docs/UX.md` §6 : la palette de commandes (`Ctrl/⌘ K`) et le raccourci `P`, pas commencés.
-5. Hors périmètre, prévu par l'architecture : la commande `/resume` (`docs/ARCHITECTURE.md` §10).
+4. Hors périmètre, prévu par l'architecture : la commande `/resume` (`docs/ARCHITECTURE.md` §10).
+
+Tout ce que prévoyaient le cahier des charges et `docs/UX.md` est écrit, palette de commandes (`Ctrl/⌘ K`) et
+raccourci `P` compris (1er décembre, vérifiés dans un navigateur contre le faux GitLab). Ce qui manque n'est plus
+du code : la mise en service, l'essai réel du bot sur Discord, et la relecture par le groupe.

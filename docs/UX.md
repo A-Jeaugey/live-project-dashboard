@@ -275,8 +275,8 @@ synthèse ; le bot ne mentionne encore personne. Détail : `docs/DISCORD_SETUP.m
 | `I` | Noter une idée (en place) |
 | `M` | Filtrer « mes tâches » (en place) |
 | `Échap` | Fermer le panneau de détail, la saisie d'idée ou une confirmation (en place) |
-| `Ctrl K` / `⌘ K` | Palette : chercher une tâche par numéro ou titre, aller à un écran, lancer une action (**pas encore construite**) |
-| `P` | Prendre la tâche sélectionnée (**pas encore construit**) |
+| `Ctrl K` / `⌘ K` | Palette : chercher une tâche par numéro (« 12 », « #12 ») ou par mots du titre, sans se soucier des accents ; aller à un écran ; noter une idée ; voir ses tâches. `Entrée` ouvre, `Ctrl`/`⌘` + `Entrée` prend la tâche choisie, `Échap` ferme. Aussi ouverte par la loupe de la barre du haut (en place) |
+| `P` | Prendre la tâche sélectionnée : celle dont le détail est ouvert, sinon la fiche qui a le focus clavier. Si quelqu'un l'a déjà, on la rejoint (en place) |
 
 Automatismes :
 
