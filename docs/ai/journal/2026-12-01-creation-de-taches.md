@@ -55,7 +55,7 @@ comptait pas dans l'avancement de son échéance.
 
 - Rien de tout cela n'a été essayé contre le vrai GitLab. `milestone_id` à la création et `milestone_id: 0` pour
   retirer un jalon viennent de la documentation de l'API.
-- L'import CSV n'a pas été essayé : si les actions rapides ne posaient pas les labels, les tâches arriveraient
-  sans colonne et apparaîtraient « à trier » dans « Idées ».
+- L'import CSV a été fait par Arthur le soir même, puis relu dans l'API : 20 tâches sur 20 conformes (labels,
+  jalon, description, auteur). Les actions rapides de la description fonctionnent donc sur l'instance de l'école.
 - Le bot Discord ne sait toujours créer que des idées (`/idee`).
 - Une issue qui porte plusieurs labels de domaine n'en garde qu'un si on change son domaine depuis le détail.

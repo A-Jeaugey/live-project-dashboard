@@ -179,6 +179,10 @@ existent dans le code, seul « bot absent » a été vu) ; la lecture par un vra
 | `I` ouvre toujours la saisie d'idée, sans échéance ; la bascule passe en mode tâche ; « ＋ » de « À faire » et la palette ouvrent le mode tâche ; tâche minimale avec « #son » | passe |
 | Téléphone (390 px) : le formulaire tient dans l'écran | passe |
 
+Constaté en réel le 1er décembre : l'import CSV de GitLab (version 19.5 de l'école) pose bien les labels écrits
+en action rapide dans la description (`/label`) et le jalon de la colonne `milestone` ; l'auteur est la personne
+qui importe.
+
 Non vérifié : ces deux écritures sur le vrai GitLab. Poser un jalon à la création (`milestone_id`) et le retirer
 (`milestone_id: 0`) reposent sur la documentation de l'API de GitLab, pas sur un essai réel.
 
@@ -288,9 +292,10 @@ Détail : `docs/DECISIONS.md`.
 - [x] Déployer le mode d'emploi (1er décembre, par Arthur).
 - [ ] **Déployer la création directe d'une tâche** : `git pull && docker compose up -d --build`, puis `T` sur le
       Tableau. Au premier essai réel, vérifier dans GitLab que la tâche a bien son jalon.
-- [ ] **Importer les premières tâches du jeu** : une liste de 20 tâches (CdST, validation, première soutenance)
-      a été proposée par l'IA et acceptée par Arthur. Elle n'a pas été écrite dans GitLab par l'IA : Arthur
-      l'importe lui-même (*Issues → Actions → Import CSV*), pour en être l'auteur.
+- [x] **Premières tâches du jeu importées** (1er décembre, par Arthur) : 20 tâches (7 pour la remise du CdST,
+      1 pour sa validation, 12 pour la première soutenance), proposées par l'IA, acceptées par Arthur et importées
+      par lui (*Work items → Actions → Import CSV*). Relues dans l'API : issues #5 à #24, toutes dans « À faire »
+      avec leur domaine et leur jalon, sans personne dessus, auteur Arthur.
 - [ ] Faire relire le mode d'emploi par les autres membres : c'est à eux qu'il s'adresse. Deux règles y sont
       écrites sans avoir été discutées en groupe : « une tâche, c'est quelque chose à produire, avec une fin
       qu'on peut vérifier », et « une réunion se planifie par un événement Discord, pas par une tâche ».
