@@ -245,9 +245,8 @@ request. Si l'instance refuse l'auteur, le commit part au nom du robot et la mer
   dans l'API). Pas encore constaté : prendre, rendre, déplacer, fermer. Deux points reposent sur la documentation
   de GitLab et non sur un essai :
   désassigner une issue avec `assignee_ids: [0]`, et la réponse exacte à la création d'un jalon qui existe déjà.
-  **Plusieurs personnes sur une même issue** : la fiche du projet montre les champs de l'édition payante de
-  GitLab, qui le permet, mais aucune issue n'a encore été assignée à deux personnes en vrai. Si l'instance le
-  refusait, GitLab ne garderait qu'une personne et le tableau de bord afficherait ce que GitLab a gardé.
+  **Plusieurs personnes sur une même issue** : constaté en réel le 2 décembre. L'issue #7 du jeu (« Désigner un
+  responsable par module ») est « En cours » avec les cinq membres assignés (relu dans l'API).
   La lecture des droits du token (`GET /personal_access_tokens/self`) répond bien sur l'instance de l'école.
 - **La construction de l'image Docker** avec la dépendance `discord.py`.
 
