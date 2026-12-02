@@ -13,8 +13,10 @@ from app.core.models import ActionError as ActionErrorBody
 from app.core.models import (
     ActionResult,
     AiLog,
+    CommentRequest,
     EditRequest,
     IdeaRequest,
+    IssueDetail,
     LeaveRequest,
     MoveRequest,
     RegistryRequest,
@@ -65,6 +67,11 @@ async def create_task(body: TaskRequest, request: Request, user: User) -> Action
         deadline=body.deadline,
         done_when=body.done_when,
     )
+
+
+@router.post("/issues/{iid}/comments")
+async def comment(iid: int, body: CommentRequest, request: Request, user: User) -> IssueDetail:
+    return await _actions(request).comment(iid, body.text, actor=str(user["username"]))
 
 
 @router.post("/issues/{iid}/edit")

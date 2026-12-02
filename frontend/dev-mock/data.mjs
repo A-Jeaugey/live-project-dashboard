@@ -293,6 +293,7 @@ export function buildIssueDetail(iid, now = Date.now()) {
       author_name,
       body,
       created_at: new Date(now - ago).toISOString(),
+      via_dashboard: false,
     })),
   };
 }

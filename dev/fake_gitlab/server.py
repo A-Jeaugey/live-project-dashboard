@@ -447,6 +447,43 @@ async def update_issue(iid: int, request: Request, background: BackgroundTasks) 
     return current
 
 
+@app.post(P + "/issues/{iid}/notes", dependencies=[WriteGuard])
+async def create_issue_note(iid: int, request: Request, background: BackgroundTasks) -> JSONResponse:
+    current = state.issues.get(iid)
+    if current is None:
+        raise HTTPException(status_code=404, detail="404 Not found")
+    body = await read_body(request)
+    text = str(body.get("body") or "")
+    if not text.strip():
+        return gitlab_error(400, {"note": ["can't be blank"]})
+    # Comme GitLab : une ligne « /close » serait exécutée. Le tableau de bord les neutralise ; on le vérifie ici.
+    if any(line.startswith("/close") for line in text.split("\n")):
+        current["state"], current["closed_at"] = "closed", now_iso()
+    state.next_note_id += 1
+    created = now_iso()
+    note = {
+        "id": state.next_note_id,
+        "body": text,
+        "author": state.user(BOT_USERNAME),
+        "created_at": created,
+        "updated_at": created,
+        "system": False,
+        "noteable_type": "Issue",
+    }
+    state.notes.setdefault(iid, []).append(note)
+    current["user_notes_count"] = len([n for n in state.notes[iid] if not n.get("system")])
+    current["updated_at"] = created
+    state.add_event(
+        "commented on",
+        "Note",
+        BOT_USERNAME,
+        note={"noteable_type": "Issue", "noteable_iid": iid, "body": text},
+        target_title=current["title"],
+    )
+    notify(background, iid, "update")
+    return JSONResponse(note, status_code=201)
+
+
 @app.post(P + "/issues", dependencies=[WriteGuard])
 async def create_issue(request: Request, background: BackgroundTasks) -> JSONResponse:
     body = await read_body(request)

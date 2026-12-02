@@ -7,6 +7,7 @@ import { useModel } from "../lib/model";
 import type { ColumnKey, Issue } from "../lib/types";
 import { COLUMN_NAMES, FLAG_TEXT } from "../lib/voice";
 import { Agent, Bar, Domain, OutLink, Pill } from "./bits";
+import { MOD_KEY } from "./Palette";
 import { ColumnGlyph } from "./cards";
 
 const COLUMN_COLOR: Record<ColumnKey, string> = {
@@ -139,6 +140,82 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <dt className="w-[104px] flex-none text-[13px] text-muted">{label}</dt>
       <dd className="m-0 flex min-w-0 flex-wrap items-center gap-2.5">{children}</dd>
     </div>
+  );
+}
+
+const MAX_COMMENT = 5000;
+
+/** Écrire un commentaire sans quitter le tableau de bord. `Ctrl`/`⌘` + `Entrée` envoie. */
+function CommentBox({ iid }: { iid: number }) {
+  const actions = useActions();
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const sending = actions.busy.has(iid);
+  const field = `commentaire-${iid}`;
+
+  if (!actions.canWrite) {
+    return <p className="mt-4 text-[12.5px] text-faint">{actions.readOnlyReason}</p>;
+  }
+
+  const send = async () => {
+    const cleaned = text.trim();
+    if (!cleaned || sending) return;
+    if (cleaned.length > MAX_COMMENT) {
+      setError(`${MAX_COMMENT} caractères au plus.`);
+      return;
+    }
+    const failure = await actions.comment(iid, cleaned);
+    setError(failure);
+    if (!failure) setText("");
+  };
+
+  return (
+    <form
+      className="mt-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send();
+      }}
+    >
+      <label htmlFor={field} className="sr-only">
+        Ton commentaire
+      </label>
+      <textarea
+        id={field}
+        value={text}
+        rows={3}
+        disabled={sending}
+        placeholder="Écrire un commentaire…"
+        aria-describedby={`${field}-aide`}
+        onChange={(event) => {
+          setText(event.target.value);
+          setError(null);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            void send();
+          } else if (event.key === "Escape" && text.trim()) {
+            // Ne pas fermer le détail et perdre ce qui est écrit : Échap quitte seulement le champ.
+            event.stopPropagation();
+            event.currentTarget.blur();
+          }
+        }}
+        className="block w-full resize-y rounded-xl border-0 bg-tile2 px-3.5 py-2.5 text-[14px] text-fg outline-none placeholder:text-faint focus:bg-tile3 disabled:opacity-60"
+      />
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <p id={`${field}-aide`} role={error ? "alert" : undefined} className={`min-w-0 flex-1 text-[12.5px] ${error ? "text-red" : "text-faint"}`}>
+          {error ?? (
+            <>
+              Markdown accepté · <kbd>{MOD_KEY}</kbd> <kbd>Entrée</kbd> pour envoyer
+            </>
+          )}
+        </p>
+        <button type="submit" className="btn h-9" disabled={!text.trim() || sending}>
+          {sending ? "Envoi…" : "Commenter"}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -391,15 +468,14 @@ export function IssueSheet() {
                         <div className="text-[13px]">
                           <span className="font-semibold">{m.member(note.author)?.first_name ?? note.author_name}</span>
                           <span className="ml-2 text-faint">{ago(note.created_at, m.now)}</span>
+                          {note.via_dashboard && <span className="ml-2 text-faint">· depuis le tableau de bord</span>}
                         </div>
                         <Md>{note.body}</Md>
                       </div>
                     </li>
                   ))}
                 </ul>
-                <a href={issue.web_url} target="_blank" rel="noreferrer" className="btn btn-ghost mt-4">
-                  Répondre dans GitLab ↗
-                </a>
+                <CommentBox key={issue.iid} iid={issue.iid} />
               </section>
             )}
           </div>

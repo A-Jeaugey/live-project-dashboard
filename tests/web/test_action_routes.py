@@ -19,6 +19,7 @@ ROUTES = [
     ("/api/tasks", {"text": "Une tâche"}),
     ("/api/issues/12/edit", {"deadline": None}),
     ("/api/ai-log/complete", {"line": 1, "expected": "À compléter", "text": "Relu."}),
+    ("/api/issues/12/comments", {"text": "Ça marche."}),
     ("/api/setup", {"labels": True, "milestones": True}),
 ]
 
@@ -124,6 +125,7 @@ async def test_personne_inconnue(harness):
         ("/api/issues/12/edit", {"deadline": 3}),
         ("/api/ai-log/complete", {"line": "un", "expected": "x", "text": "y"}),
         ("/api/ai-log/complete", {"line": 1, "text": "y"}),
+        ("/api/issues/12/comments", {"texte": "y"}),
         ("/api/setup", {"labels": "peut-être"}),
     ],
 )
@@ -287,3 +289,14 @@ async def test_completer_le_registre_depuis_l_interface(harness):
     refused = await harness.http.post("/api/ai-log/complete", json=other, headers=ORIGIN)
     assert refused.status_code == 403 and refused.json()["code"] == "forbidden"
     assert len(harness.gitlab.writes) == writes
+
+
+async def test_commenter_depuis_l_interface(harness):
+    await harness.login()
+    response = await harness.http.post("/api/issues/12/comments", json={"text": "Ça marche."}, headers=ORIGIN)
+    assert response.status_code == 200
+    (note,) = response.json()["notes"]
+    assert (note["author"], note["body"], note["via_dashboard"]) == ("arthur.jeaugey", "Ça marche.", True)
+    # Le détail relu ensuite par n'importe quel membre montre la même chose.
+    again = (await harness.http.get("/api/issues/12")).json()["notes"]
+    assert [n["author"] for n in again] == ["arthur.jeaugey"]

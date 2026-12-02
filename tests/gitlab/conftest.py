@@ -294,6 +294,22 @@ class FakeGitLab:
             self.issues[iid] = created
             return httpx.Response(201, json=created)
 
+        def create_note(request: httpx.Request, iid: str):
+            body = record(request)
+            if int(iid) not in self.issues:
+                return not_found
+            notes = self.notes.setdefault(int(iid), [])
+            created = {
+                "id": 7000 + sum(len(n) for n in self.notes.values()),
+                "body": body["body"],
+                "system": False,
+                "author": {"id": 900, "username": "project_42_bot_serveur", "name": "serveur"},
+                "created_at": factories.NOW.isoformat(),
+            }
+            notes.append(created)
+            self.issues[int(iid)]["user_notes_count"] = len([n for n in notes if not n.get("system")])
+            return httpx.Response(201, json=created)
+
         def create_commit(request: httpx.Request):
             body = record(request)
             if self.reject_other_authors and "author_email" in body:
@@ -362,6 +378,9 @@ class FakeGitLab:
         route.post(f"{API}/labels").mock(side_effect=self._json(create_label))
         route.post(f"{API}/milestones").mock(side_effect=self._json(create_milestone))
         route.post(f"{API}/repository/commits").mock(side_effect=self._json(create_commit))
+        route.post(url__regex=rf"^{re.escape(API)}/issues/(?P<iid>\d+)/notes$").mock(
+            side_effect=self._json(create_note)
+        )
         route.post(f"{API}/merge_requests").mock(side_effect=self._json(create_merge_request))
 
 

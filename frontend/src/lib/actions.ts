@@ -9,9 +9,11 @@ import type {
   AiLog,
   AiSession,
   ColumnKey,
+  CommentRequest,
   EditRequest,
   IdeaRequest,
   Issue,
+  IssueDetail,
   LeaveRequest,
   MoveRequest,
   RegistryRequest,
@@ -277,6 +279,26 @@ export function useActions() {
     return run(iid, patch, () => post<ActionResult>(`/api/issues/${iid}/edit`, changes));
   };
 
+  /**
+   * Ajoute un commentaire à une tâche. Renvoie null si c'est parti, sinon le message à afficher près du champ :
+   * le texte reste dans le champ, pour ne rien perdre.
+   */
+  const comment = async (iid: number, text: string): Promise<string | null> => {
+    if (!canWrite) return readOnlyReason;
+    const body: CommentRequest = { text };
+    mark(iid, true);
+    try {
+      const detail = await post<IssueDetail>(`/api/issues/${iid}/comments`, body);
+      qc.setQueryData(["issue", iid], detail);
+      void qc.invalidateQueries({ queryKey: ["snapshot"] });
+      return null;
+    } catch (error) {
+      return error instanceof ActionFailure ? error.message : "L'envoi a échoué.";
+    } finally {
+      mark(iid, false);
+    }
+  };
+
   const setup = async (request: SetupRequest) => {
     if (!canWrite) {
       notify(readOnlyReason, "error");
@@ -298,7 +320,7 @@ export function useActions() {
     }
   };
 
-  return { canWrite, readOnlyReason, busy, move, take, leave, createIdea, createTask, edit, setup };
+  return { canWrite, readOnlyReason, busy, move, take, leave, createIdea, createTask, edit, comment, setup };
 }
 
 /**

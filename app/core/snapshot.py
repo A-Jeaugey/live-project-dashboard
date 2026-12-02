@@ -38,6 +38,7 @@ from app.core.models import (
     idle_automations,
     unknown_capabilities,
 )
+from app.core.planning import signed_comment
 from app.core.playable import choose_playable
 
 
@@ -289,18 +290,32 @@ def build_issues(
 def build_issue_detail(
     issue: Issue, raw_issue: Mapping[str, Any], raw_notes: Sequence[Mapping[str, Any]]
 ) -> IssueDetail:
-    """Détail d'une issue : description et commentaires humains, du plus ancien au plus récent."""
-    notes = [
-        Note(
-            id=int(note["id"]),
-            author=str((note.get("author") or {}).get("username") or ""),
-            author_name=str((note.get("author") or {}).get("name") or ""),
-            body=str(note.get("body") or ""),
-            created_at=_dt(note["created_at"]),
+    """Détail d'une issue : description et commentaires humains, du plus ancien au plus récent.
+
+    Un commentaire écrit depuis le tableau de bord est attribué par GitLab au robot du token : il est rendu
+    à la personne qui l'a signé. La signature n'est crue que si l'auteur est bien un robot.
+    """
+    notes: list[Note] = []
+    for note in raw_notes:
+        if note.get("system"):
+            continue
+        author = note.get("author") or {}
+        username, name = str(author.get("username") or ""), str(author.get("name") or "")
+        body = str(note.get("body") or "")
+        signed = signed_comment(body) if is_bot(username) else None
+        if signed is not None:
+            username, body = signed
+            name = username
+        notes.append(
+            Note(
+                id=int(note["id"]),
+                author=username,
+                author_name=name,
+                body=body,
+                created_at=_dt(note["created_at"]),
+                via_dashboard=signed is not None,
+            )
         )
-        for note in raw_notes
-        if not note.get("system")
-    ]
     notes.sort(key=lambda note: note.created_at)
     return IssueDetail(**issue.model_dump(), description=str(raw_issue.get("description") or ""), notes=notes)
 

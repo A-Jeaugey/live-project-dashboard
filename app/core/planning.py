@@ -260,6 +260,55 @@ def task_description(
     return f"**Fini quand :** {done_when}\n\n{signature}" if done_when else signature
 
 
+# --- Commentaires --------------------------------------------------------------------------------------
+
+MAX_COMMENT = 5000
+_SIGNATURE = re.compile(
+    r"\A\*\*(?P<name>[^*\n]+)\*\* \(`(?P<username>[^`\s]+)`\), depuis le tableau de bord :\n\n(?P<text>.*)\Z",
+    re.DOTALL,
+)
+_FENCE = re.compile(r"^\s*(```|~~~)")
+_QUICK_ACTION = re.compile(r"^(\s*)/")
+
+
+def clean_comment(text: str) -> str:
+    """Le texte d'un commentaire, sans espaces autour, ni vide ni trop long. Les sauts de ligne restent."""
+    cleaned = text.replace("\r\n", "\n").strip()
+    if not cleaned:
+        raise PlanningError("invalid", "Le commentaire est vide.")
+    if len(cleaned) > MAX_COMMENT:
+        raise PlanningError("invalid", f"Le commentaire dépasse {MAX_COMMENT} caractères.")
+    return cleaned
+
+
+def neutralize_quick_actions(text: str) -> str:
+    """Empêche GitLab d'exécuter une ligne qui commence par « / » comme une commande (`/close`…).
+
+    Le commentaire part avec le token du serveur : une ligne « /close » fermerait la tâche à son nom. Une
+    barre oblique inverse devant suffit, et Markdown l'efface à l'affichage. Les blocs de code ne sont
+    pas touchés : GitLab n'y cherche pas de commandes.
+    """
+    lines, in_code = [], False
+    for line in text.split("\n"):
+        if _FENCE.match(line):
+            in_code = not in_code
+        elif not in_code:
+            line = _QUICK_ACTION.sub(r"\1\\/", line, count=1)
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def comment_body(first_name: str, username: str, text: str) -> str:
+    """Le commentaire tel qu'il part dans GitLab : signé, puisque GitLab l'attribue au robot du token."""
+    return f"**{first_name}** (`{username}`), depuis le tableau de bord :\n\n{neutralize_quick_actions(text)}"
+
+
+def signed_comment(body: str) -> tuple[str, str] | None:
+    """(compte, texte) d'un commentaire écrit depuis le tableau de bord, ou None pour un autre commentaire."""
+    match = _SIGNATURE.match(body)
+    return (match["username"], match["text"]) if match else None
+
+
 # --- Domaine et échéance d'une issue existante --------------------------------------------------------
 
 

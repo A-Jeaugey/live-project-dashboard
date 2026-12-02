@@ -468,7 +468,7 @@ export function Guide() {
                 « fini quand ».
               </Where>
               <Where what="Une remarque sur une tâche précise" where="Un commentaire sur la tâche">
-                Bouton « Répondre dans GitLab », en bas du détail de la tâche.
+                Le champ « Écrire un commentaire », en bas du détail de la tâche.
               </Where>
               <Where what="Une remarque sur du code" where="Un commentaire sur la merge request">
                 Dans GitLab, directement sur la ligne concernée.

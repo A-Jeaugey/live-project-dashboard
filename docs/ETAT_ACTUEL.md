@@ -63,6 +63,20 @@ Ce que ça ajoute :
 - **Contrat** : `POST /api/ai-log/complete` (`RegistryRequest`) ; `AiSession.pending` et `AiSession.proposal` ;
   `Capabilities.registry_write` et `registry_reason`.
 
+**Commenter une tâche depuis son détail** est écrit et poussé le 2 décembre 2026, pas encore déployé. Demandé par
+Arthur, pour la tâche #11 du jeu (« chacun écrit en commentaire si le jeu se lance ») :
+
+- un champ « Écrire un commentaire » sous les commentaires du détail d'une tâche ;
+- dans GitLab, le commentaire est attribué au robot du token et commence par la signature de la personne ; le
+  tableau de bord la retire à l'affichage et le rend à la personne (« depuis le tableau de bord ») ;
+- une ligne qui commence par « / » est désamorcée, pour que GitLab ne l'exécute pas comme une commande ;
+- contrat : `POST /api/issues/{iid}/comments` (`CommentRequest`), `Note.via_dashboard`.
+
+Vérifié : 537 tests (14 de plus) ; dans un navigateur contre le faux GitLab, envoi au clavier, signature retirée,
+« /close » sans effet sur la tâche, `Échap` qui ne perd pas le texte, nombre de commentaires à jour, téléphone.
+Non vérifié sur le vrai GitLab : l'affichage de la signature dans GitLab et dans les notifications Discord de
+GitLab, et le désamorçage par la barre oblique inverse, qui repose sur le fonctionnement documenté des commandes.
+
 **Le registre passe à neuf colonnes** (décision D-027, proposée par Arthur le 1er décembre) : « Ce que l'IA a
 constaté », écrit par l'IA, est séparé de « Ce que l'humain a vérifié ou modifié », écrit par la personne seule.
 Le tableau de bord lit les deux formats ; la tuile montre le constat de l'IA en lecture seule et laisse le champ
@@ -344,6 +358,8 @@ Détail : `docs/DECISIONS.md`.
 - [ ] **Déployer la version à neuf colonnes, puis fusionner la merge request !4 du repo du jeu** (issue #25), qui
       convertit son registre. Dans cet ordre. Le registre de la branche a été relu par le parseur de ce repo :
       cinq sessions, aucune ligne à corriger, cinq lignes à compléter par Arthur.
+- [ ] **Déployer les commentaires** (`git pull && docker compose up -d --build`), puis écrire le premier vrai
+      commentaire sur la tâche #11 du jeu et le regarder aussi dans GitLab.
 - [ ] **Compléter le registre du jeu** : les lignes du 1er décembre attendent Arthur (onglet IA), une fois le
       registre converti.
 - [ ] **Compléter le registre de ce repo** : la colonne de l'humain y dit « À compléter » sur les 13 lignes.

@@ -24,6 +24,8 @@
  *   POST /api/tasks              body TaskRequest  -> ActionResult   (créer une tâche complète : colonne, domaine,
  *                                                                     échéance, critère de fin)
  *   POST /api/issues/{iid}/edit  body EditRequest  -> ActionResult   (changer le domaine ou l'échéance)
+ *   POST /api/issues/{iid}/comments body CommentRequest -> IssueDetail (ajouter un commentaire, signé de la
+ *                                                                       personne ; le détail relu est renvoyé)
  *   POST /api/setup              body SetupRequest -> SetupResult    (créer les labels et jalons manquants)
  *
  * Transparence IA (phase 3). Lu dans le dépôt du jeu, gardé en mémoire, relu à chaque relecture complète et à
@@ -113,6 +115,16 @@ export interface Note {
   /** Markdown. */
   body: string;
   created_at: string;
+  /**
+   * Écrit depuis le tableau de bord. GitLab l'attribue au robot du token ; `author` est la personne qui l'a
+   * signé, et `body` le texte sans la signature.
+   */
+  via_dashboard: boolean;
+}
+
+/** Un commentaire sur une tâche, en Markdown ; 5 000 caractères au plus. */
+export interface CommentRequest {
+  text: string;
 }
 
 export interface IssueDetail extends Issue {

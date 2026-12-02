@@ -156,6 +156,9 @@ class GitLabClient:
         """Modifie une issue en une seule requête (labels, assignation, état). Renvoie l'issue modifiée."""
         return await self._send("PUT", f"{self._project}/issues/{int(iid)}", changes)
 
+    async def create_issue_note(self, iid: int, body: str) -> dict[str, Any]:
+        return await self._send("POST", f"{self._project}/issues/{int(iid)}/notes", {"body": body})
+
     async def create_issue(self, fields: dict[str, Any]) -> dict[str, Any]:
         return await self._send("POST", f"{self._project}/issues", fields)
 

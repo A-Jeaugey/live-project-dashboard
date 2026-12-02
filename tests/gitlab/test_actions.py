@@ -583,3 +583,42 @@ async def test_registre_absent_du_depot(actions, gitlab):
         await actions.complete_registry(line=5, expected=PENDING, text="Relu.", actor=ME)
     assert error.value.code == "not_found"
     assert gitlab.writes == []
+
+
+# --- commentaires ------------------------------------------------------------------------------
+
+
+async def test_commenter_une_tache(actions, gitlab, sync, caplog):
+    with caplog.at_level(logging.INFO, logger="app.actions"):
+        detail = await actions.comment(14, "Ça marche sur mon PC.\n/close", actor="theo.wu")
+    assert gitlab.writes == [
+        (
+            "POST",
+            "/issues/14/notes",
+            {"body": "**Théo** (`theo.wu`), depuis le tableau de bord :\n\nÇa marche sur mon PC.\n\\/close"},
+        )
+    ]
+    # La ligne « /close » n'a rien fermé, et le commentaire revient à Théo, pas au robot.
+    assert detail.column == "doing" and gitlab.issues[14]["state"] == "opened"
+    (note,) = detail.notes
+    assert (note.author, note.via_dashboard) == ("theo.wu", True)
+    assert note.body == "Ça marche sur mon PC.\n\\/close"
+    assert issue_in_snapshot(sync, 14).notes_count == 1
+    assert "theo.wu commente #14" in caplog.text
+
+
+@pytest.mark.parametrize(("iid", "text", "code"), [(14, "   ", "invalid"), (999, "Ça marche.", "not_found")])
+async def test_commentaire_refuse_sans_rien_ecrire(actions, gitlab, iid, text, code):
+    with pytest.raises(ActionError) as error:
+        await actions.comment(iid, text, actor=ME)
+    assert error.value.code == code
+    assert gitlab.writes == []
+
+
+async def test_commenter_en_lecture_seule(actions, gitlab, sync):
+    gitlab.token["scopes"] = ["read_api"]
+    await sync.full_refresh()
+    with pytest.raises(ActionError) as error:
+        await actions.comment(14, "Ça marche.", actor=ME)
+    assert error.value.code == "read_only"
+    assert gitlab.writes == []

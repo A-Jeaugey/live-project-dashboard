@@ -177,6 +177,13 @@ L'accueil est une grille de tuiles (« widgets ») :
   changement de colonne, rangée « Qui est dessus » (un clic ajoute ou retire un membre), puis domaine et échéance
   (deux listes, qui écrivent dans GitLab dès qu'on choisit), cases cochées, nom de branche à copier, merge
   requests, description et commentaires.
+- **Commenter depuis le détail** *(ajout demandé)* : un champ sous les commentaires, `Ctrl`/`⌘` + `Entrée` ou
+  « Commenter » pour envoyer, Markdown accepté. `Échap` dans un champ rempli ne ferme pas le détail. Dans GitLab,
+  le commentaire est attribué au robot du token (D-009) : il commence donc par la signature « **Prénom**
+  (`compte`), depuis le tableau de bord : », que le tableau de bord retire à l'affichage pour rendre le
+  commentaire à la personne, avec la mention « depuis le tableau de bord ». La signature n'est crue que si
+  l'auteur GitLab est un robot. Une ligne qui commence par « / » est désamorcée : sinon GitLab l'exécuterait
+  comme une commande (`/close`…) au nom du robot.
 - **Une tâche peut être à plusieurs.** Prendre une tâche déjà prise, c'est la rejoindre : personne n'est retiré.
   Retirer quelqu'un d'autre que soi demande une confirmation.
 
@@ -302,6 +309,7 @@ Trois principes :
 | Noter une idée | `I` + Entrée | `/idee` | L'idée vient souvent en pleine discussion : il faut pouvoir la noter sur place |
 | Créer une tâche décidée | `T` | — | Demande de choisir une échéance et un critère de fin : mieux avec un formulaire qu'en une ligne |
 | Changer le domaine ou l'échéance | Détail de la tâche | — | Rare, et mieux avec la tâche sous les yeux |
+| Commenter une tâche | Détail de la tâche | — | La conversation libre reste dans les salons ; un commentaire concerne une tâche précise |
 | Prendre une tâche, ou la rejoindre | Je prends / Je m'y mets aussi | Bouton ou `/prends` | La notification arrive dans Discord, le bouton évite de changer d'outil |
 | Se retirer d'une tâche | Détail de la tâche | — | Rare, et mieux avec la tâche sous les yeux |
 | Voir ses tâches | « Mes tâches » | `/moi` | |

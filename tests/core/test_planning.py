@@ -9,6 +9,7 @@ import pytest
 from app.core.columns import ColumnLabels
 from app.core.planning import (
     KEEP,
+    MAX_COMMENT,
     MAX_DONE_WHEN,
     MAX_TITLE,
     READ_ONLY_SCOPE,
@@ -16,17 +17,21 @@ from app.core.planning import (
     PlanningError,
     assess_registry_access,
     assess_token,
+    clean_comment,
     clean_done_when,
+    comment_body,
     current_column,
     idea_description,
     label_names_by_key,
     missing_labels,
     move_payload,
+    neutralize_quick_actions,
     parse_idea,
     plan_edit,
     plan_leave,
     plan_move,
     plan_setup,
+    signed_comment,
     task_description,
 )
 from tests import factories
@@ -467,3 +472,35 @@ NO_ACCESS = {"permissions": {"project_access": None, "group_access": None}}
 def test_role_illisible(project):
     allowed, reason = assess_registry_access(project, can_write=True, write_reason=None)
     assert allowed is False and reason is not None and "n'a pas pu être lu" in reason
+
+
+# --- commentaires ------------------------------------------------------------------------------------
+
+
+def test_commentaire_nettoye():
+    assert clean_comment("  Ça marche chez moi.\r\nWindows 11.  ") == "Ça marche chez moi.\nWindows 11."
+    for empty in ("", "   ", "\n\n"):
+        with pytest.raises(PlanningError, match="vide"):
+            clean_comment(empty)
+    with pytest.raises(PlanningError, match="dépasse"):
+        clean_comment("x" * (MAX_COMMENT + 1))
+
+
+def test_une_ligne_qui_commence_par_une_barre_oblique_n_est_pas_une_commande():
+    text = "Ça marche.\n/close\n  /assign @theo.wu\nLe chemin a/b reste tel quel."
+    assert neutralize_quick_actions(text) == (
+        "Ça marche.\n\\/close\n  \\/assign @theo.wu\nLe chemin a/b reste tel quel."
+    )
+
+
+def test_les_blocs_de_code_ne_sont_pas_touches():
+    text = "Voilà :\n```bash\n/usr/bin/python3 -m game.main\n```\n/close"
+    assert neutralize_quick_actions(text) == "Voilà :\n```bash\n/usr/bin/python3 -m game.main\n```\n\\/close"
+
+
+def test_un_commentaire_est_signe_puis_relu():
+    body = comment_body("Théo", "theo.wu", "Ça marche.\n\n/close")
+    assert body == "**Théo** (`theo.wu`), depuis le tableau de bord :\n\nÇa marche.\n\n\\/close"
+    assert signed_comment(body) == ("theo.wu", "Ça marche.\n\n\\/close")
+    assert signed_comment("Un commentaire écrit dans GitLab.") is None
+    assert signed_comment("**Théo** (`theo.wu`), depuis le tableau de bord :") is None

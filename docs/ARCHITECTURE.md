@@ -135,8 +135,8 @@ Tel que construit (phase 2) :
   secondes de retard), envoie l'écriture, puis demande au synchroniseur de relire l'issue. Les écritures passent
   une par une : deux « Je prends » simultanés ne s'écrasent pas, le second s'ajoute au premier.
 - **Routes** (`app/web/actions.py`) : `POST /api/issues/{iid}/take`, `/api/issues/{iid}/leave`,
-  `/api/issues/{iid}/move`, `/api/issues/{iid}/edit`, `/api/ideas`, `/api/tasks`, `/api/ai-log/complete`,
-  `/api/setup`. Session exigée, origine vérifiée. Erreurs au format `{detail, code}` ; codes et statuts dans
+  `/api/issues/{iid}/move`, `/api/issues/{iid}/edit`, `/api/issues/{iid}/comments`, `/api/ideas`, `/api/tasks`,
+  `/api/ai-log/complete`, `/api/setup`. Session exigée, origine vérifiée. Erreurs au format `{detail, code}` ; codes et statuts dans
   `frontend/src/lib/types.ts`.
 - **Droits du token** : lus au démarrage et à chaque relecture complète (`GET /personal_access_tokens/self`).
   Sans la portée `api`, ou après un refus 403 de GitLab, `capabilities.write` passe à faux dans l'instantané :

@@ -69,6 +69,8 @@ class Note(BaseModel):
     author_name: str
     body: str
     created_at: datetime
+    # Écrit depuis le tableau de bord : GitLab l'attribue au robot, `author` est la personne qui a signé.
+    via_dashboard: bool = False
 
 
 class IssueDetail(Issue):
@@ -437,6 +439,10 @@ class TaskRequest(BaseModel):
     column: Literal["idea", "todo"] = "todo"
     deadline: str | None = None
     done_when: str | None = None
+
+
+class CommentRequest(BaseModel):
+    text: str
 
 
 class RegistryRequest(BaseModel):

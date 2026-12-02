@@ -25,12 +25,22 @@ from app.core.ailog import (
     replace_checked,
 )
 from app.core.columns import normalize_label
-from app.core.models import ActionErrorCode, ActionResult, AiLog, ColumnKey, SetupFailure, SetupResult
+from app.core.models import (
+    ActionErrorCode,
+    ActionResult,
+    AiLog,
+    ColumnKey,
+    IssueDetail,
+    SetupFailure,
+    SetupResult,
+)
 from app.core.planning import (
     KEEP,
     Keep,
     PlanningError,
+    clean_comment,
     clean_done_when,
+    comment_body,
     current_column,
     idea_description,
     label_names_by_key,
@@ -340,6 +350,23 @@ class Actions:
             updated = await self._gitlab(self.sync.client.update_issue(iid, payload), f"#{iid}")
             log.info("Écriture GitLab : %s modifie #%s (%s)", actor, iid, ", ".join(sorted(payload)))
             return await self._result(iid, updated if isinstance(updated, dict) else None)
+
+    async def comment(self, iid: int, text: str, *, actor: str) -> IssueDetail:
+        """Ajoute un commentaire à une issue, signé de la personne (GitLab l'attribue au robot du token)."""
+        self._require_write()
+        try:
+            body = comment_body(self.first_name(actor), actor, clean_comment(text))
+        except PlanningError as exc:
+            raise ActionError("invalid", exc.detail) from exc
+        async with self._lock:
+            await self._read_issue(iid)
+            await self._gitlab(self.sync.client.create_issue_note(iid, body), f"#{iid}")
+            log.info("Écriture GitLab : %s commente #%s", actor, iid)
+            await self.sync.refresh_issue(iid)
+        detail = await self.sync.issue_detail(iid)
+        if detail is None:
+            raise ActionError("not_found", f"La tâche #{iid} n'existe plus dans GitLab.")
+        return detail
 
     # --- registre d'usage de l'IA -----------------------------------------------------------------
 

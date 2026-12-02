@@ -123,6 +123,27 @@ def test_le_detail_exclut_les_notes_systeme_et_trie_par_date():
     assert detail.iid == 14 and detail.column == "doing"
 
 
+def test_un_commentaire_du_tableau_de_bord_est_rendu_a_sa_signataire():
+    raw_issue = factories.issue(14, labels=["En cours"])
+    result = snapshot(RawState(issues={14: raw_issue}))
+    signed = "**Théo** (`theo.wu`), depuis le tableau de bord :\n\nÇa marche."
+    robot = {"id": 900, "username": "project_42_bot_abc", "name": "Tableau de bord"}
+    notes = [
+        {"id": 1, "body": signed, "system": False, "author": robot, "created_at": factories.ago(hours=2)},
+        # La même signature écrite par une personne dans GitLab n'est pas crue : elle reste à son auteur.
+        {
+            "id": 2,
+            "body": signed,
+            "system": False,
+            "author": factories.user("louis.landanger", "Louis L."),
+            "created_at": factories.ago(hours=1),
+        },
+    ]
+    first, second = build_issue_detail(result.issues[0], raw_issue, notes).notes
+    assert (first.author, first.body, first.via_dashboard) == ("theo.wu", "Ça marche.", True)
+    assert (second.author, second.body, second.via_dashboard) == ("louis.landanger", signed, False)
+
+
 # --- membres --------------------------------------------------------------------------------------
 
 
