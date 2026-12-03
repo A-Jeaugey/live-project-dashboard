@@ -94,6 +94,11 @@ merge request !7 du jeu, à fusionner par le groupe). Le titre de commit décort
 l'écris » et la carte des quatre niveaux sont mis à jour. L'onglet « IA » ne change pas : il compte toujours les
 commits qui portent le marqueur, qui ne couvrent plus que les sessions N3 et N4.
 
+**Le Guide suit aussi la relecture allégée** (3 décembre 2026, pas encore déployé ; décision D-015 du repo du jeu,
+merge request !9 du jeu, à montrer au groupe avant fusion) : une merge request qui ne touche que de la doc est
+fusionnée par son auteur, pipeline vert ; le code est relu par n'importe quel autre membre, dans GitLab, sans
+tout relancer chez soi. Le bot ne change pas : sans relecteur désigné, sa relance mentionne l'auteur.
+
 Ce que le mode d'emploi ajoute :
 
 - **Onglet « Guide »** (`/guide`) : le schéma du système, la vie d'une tâche en six étapes, « où va quoi ? », les

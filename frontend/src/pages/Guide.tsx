@@ -429,11 +429,12 @@ export function Guide() {
               >
                 <p>
                   Sa description contient <code>Closes #{TASK.iid}</code> : c'est cette ligne qui relie la merge request à la
-                  tâche. Un autre membre relit ton code, et le pipeline vérifie qu'il passe les tests.
+                  tâche. N'importe quel autre membre relit ton code dans GitLab et fusionne, et le pipeline vérifie qu'il
+                  passe les tests. Si elle ne touche que de la doc, tu la fusionnes toi-même une fois le pipeline vert.
                 </p>
                 <p>
-                  Sans relecture au bout de {settings.review_hours} h, le bot relance dans {channel.code} en mentionnant les
-                  personnes attendues.
+                  Sans relecture au bout de {settings.review_hours} h, le bot relance dans {channel.code} : les relecteurs
+                  désignés, ou toi s'il n'y en a pas.
                 </p>
                 <Ways items={[["GitLab", "Après ton push, le terminal affiche le lien pour créer la merge request."]]} />
               </Step>
@@ -635,7 +636,7 @@ export function Guide() {
             lead={
               <>
                 <code>{main}</code> est toujours lançable. Personne n'y pousse directement : tout passe par une branche, puis par
-                une merge request relue par quelqu'un d'autre.
+                une merge request, relue par quelqu'un d'autre dès qu'elle touche au code.
               </>
             }
           >
@@ -647,7 +648,7 @@ export function Guide() {
                     Tu pars de <code>{main}</code> à jour et tu crées la branche de ta tâche.
                   </>,
                   "Tu fais des petits commits, qui font chacun une seule chose.",
-                  "Tu pousses ta branche et tu ouvres la merge request : un autre membre relit, le pipeline vérifie.",
+                  "Tu pousses ta branche et tu ouvres la merge request : un autre membre relit le code, le pipeline vérifie.",
                   <>
                     Fusion : ton code arrive sur <code>{main}</code>, la tâche se ferme, l'aperçu web se met à jour.
                   </>,
@@ -708,7 +709,7 @@ export function Guide() {
                   </div>
                   <div>
                     <dt className="font-semibold">Comment tester</dt>
-                    <dd className="m-0 mt-2 text-muted">Ce que la personne qui relit doit lancer et regarder.</dd>
+                    <dd className="m-0 mt-2 text-muted">Seulement si le pipeline ne suffit pas : ce qu'il faut lancer et regarder.</dd>
                   </div>
                   <div>
                     <dt className="font-semibold">La part d'IA</dt>
@@ -746,7 +747,14 @@ export function Guide() {
                 Le nom de branche est prêt à copier dans le détail de chaque tâche. Il commence par <code>feat</code> : remplace-le
                 par le bon type si besoin.
               </li>
-              <li>La personne qui relit doit pouvoir expliquer le code ensuite. Si elle ne comprend pas, ce n'est pas prêt.</li>
+              <li>
+                Relire, c'est lire les changements dans GitLab (onglet « Changes ») et pouvoir expliquer le code ensuite. Si
+                on ne comprend pas, ce n'est pas prêt. Pas besoin de tout relancer chez soi : le pipeline lance les tests.
+              </li>
+              <li>
+                Une merge request qui ne touche que de la doc (fichiers <code>.md</code>) se fusionne sans relecture, par son
+                auteur, une fois le pipeline vert. Sauf un changement des règles du groupe : on en parle d'abord.
+              </li>
               <li>
                 Les modèles, textures et sons passent par Git LFS : lance <code>git lfs install</code> une fois, le reste est
                 automatique.
