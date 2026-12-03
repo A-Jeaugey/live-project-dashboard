@@ -40,3 +40,10 @@ pas la même chose. Il a retenu la proposition de fusionner la documentation san
 
 - Le réglage GitLab « Pipelines must succeed » n'est pas activé dans le projet du jeu : rien n'empêche de
   fusionner avec un pipeline rouge. Il se règle par un Maintainer.
+
+## Complément : la fusion vaut relecture
+
+Après la fusion de la merge request !9 du jeu, Arthur a demandé si la personne qui relit doit noter quelque part
+qu'elle a relu. Non : la fusion vaut relecture, GitLab garde le nom de qui a fusionné. Écrit dans le repo du jeu
+(issue #29, merge request !10), dans le Guide (une puce de la section Git) et dans l'étape 4.10 de
+l'aide-mémoire. Même session : pas de nouvelle ligne au registre.

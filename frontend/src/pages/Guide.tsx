@@ -752,6 +752,10 @@ export function Guide() {
                 on ne comprend pas, ce n'est pas prêt. Pas besoin de tout relancer chez soi : le pipeline lance les tests.
               </li>
               <li>
+                La fusion vaut relecture : GitLab garde le nom de qui a fusionné. Rien à écrire avant, sauf une question, une
+                correction, ou « relu, mais je préfère qu'un autre regarde aussi ».
+              </li>
+              <li>
                 Une merge request qui ne touche que de la doc (fichiers <code>.md</code>) se fusionne sans relecture, par son
                 auteur, une fois le pipeline vert. Sauf un changement des règles du groupe : on en parle d'abord.
               </li>
