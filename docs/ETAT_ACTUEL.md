@@ -88,6 +88,12 @@ version classerait toutes les lignes à neuf colonnes en « lignes à corriger �
 Arthur : une page qui explique, avec des illustrations, comment marche l'ensemble (`docs/UX.md` §4.6 bis,
 décision D-024).
 
+**Le Guide suit la nouvelle règle du tag `[IA]`** (3 décembre 2026, pas encore déployé) : le groupe a décidé que
+le tag ne se met plus qu'à la fin du titre des commits d'une session N3 ou N4 (décision D-014 du repo du jeu,
+merge request !7 du jeu, à fusionner par le groupe). Le titre de commit décortiqué, la carte « Tu relis, et tu
+l'écris » et la carte des quatre niveaux sont mis à jour. L'onglet « IA » ne change pas : il compte toujours les
+commits qui portent le marqueur, qui ne couvrent plus que les sessions N3 et N4.
+
 Ce que le mode d'emploi ajoute :
 
 - **Onglet « Guide »** (`/guide`) : le schéma du système, la vie d'une tâche en six étapes, « où va quoi ? », les

@@ -688,12 +688,13 @@ export function Guide() {
                       { text: "player", label: "module" },
                       { text: "):" },
                       { text: " lampe torche ", label: "description" },
-                      { text: "[IA]", label: "si IA" },
+                      { text: "[IA]", label: "si N3 ou N4" },
                     ]}
                   />
                 </div>
                 <p className="mt-3.5 text-[13px] text-muted">
-                  <code>[IA]</code> se met à la fin, seulement quand une IA a écrit une partie du contenu.
+                  <code>[IA]</code> se met à la fin, seulement pour une session de niveau N3 ou N4, où l'IA a écrit
+                  l'essentiel. En N1 et N2, pas de tag : la ligne du registre suffit.
                 </p>
               </div>
               <div className="chiptile lg:col-span-2">
@@ -782,8 +783,7 @@ export function Guide() {
                     IA
                   </Link>{" "}
                   liste tes lignes en attente et ouvre la merge request pour toi. L'IA, elle, note à part ce qu'elle a
-                  constaté : ta colonne n'est écrite que par toi. Et un commit de l'IA porte{" "}
-                  <code>[IA]</code> à la fin de son titre.
+                  constaté : ta colonne n'est écrite que par toi.
                 </p>
               </div>
               <div className="chiptile">
@@ -800,9 +800,14 @@ export function Guide() {
                     <li key={level.key}>
                       <span className="mono mr-2 text-fg">{level.key}</span>
                       {level.name}
+                      {(level.key === "N3" || level.key === "N4") && <span className="mono ml-2 text-fg">[IA]</span>}
                     </li>
                   ))}
                 </ul>
+                <p className="mt-2.5 text-[13px] leading-snug text-muted">
+                  Le niveau d'une session, c'est celui de la plus grande part du travail. Le tag <code>[IA]</code> ne va
+                  dans le titre des commits qu'en N3 et N4 ; la ligne du registre, elle, est obligatoire à tous les niveaux.
+                </p>
               </div>
             </div>
             <p className="mt-5 text-[13.5px] text-muted">
